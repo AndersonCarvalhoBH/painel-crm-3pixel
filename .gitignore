@@ -23,3 +23,14 @@ __pycache__/
 logs/
 backups/
 uploads/
+
+# Scripts de debug/documentos que citavam credenciais (ja redigidos, mas mantidos fora do git)
+_compare_production.py
+_delete_debug.py
+_download_for_check.py
+_full_deploy_fin.py
+_redeploy_projetos.py
+run_diagnostic.py
+run_env_update.py
+DOCUMENTACAO_COMPLETA.md
+documentacao/DIAGNOSTICO_AJAX.md
