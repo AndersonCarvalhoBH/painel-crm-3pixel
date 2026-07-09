@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Proposta Comercial - {{PROJECT_NAME}}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #333; background: #f5f5f5; }
+        .container { max-width: 900px; margin: 40px auto; background: white; padding: 60px; box-shadow: 0 0 20px rgba(0,0,0,0.1); }
+        .header { text-align: center; border-bottom: 3px solid #2563eb; padding-bottom: 30px; margin-bottom: 40px; }
+        .logo { max-width: 200px; margin-bottom: 20px; }
+        h1 { color: #1e293b; font-size: 32px; margin-bottom: 10px; }
+        h2 { color: #2563eb; font-size: 24px; margin-top: 40px; margin-bottom: 20px; border-left: 4px solid #2563eb; padding-left: 15px; }
+        h3 { color: #475569; font-size: 18px; margin-top: 25px; margin-bottom: 15px; }
+        p { margin-bottom: 15px; text-align: justify; }
+        ul, ol { margin-left: 30px; margin-bottom: 20px; }
+        li { margin-bottom: 8px; }
+        .highlight { background: #eff6ff; padding: 20px; border-left: 4px solid #2563eb; margin: 20px 0; }
+        .value-box { background: #f8fafc; border: 2px solid #2563eb; padding: 30px; text-align: center; margin: 30px 0; border-radius: 8px; }
+        .value-box .amount { font-size: 48px; color: #2563eb; font-weight: bold; }
+        .value-box .label { font-size: 18px; color: #64748b; margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        table th { background: #2563eb; color: white; padding: 12px; text-align: left; }
+        table td { padding: 12px; border-bottom: 1px solid #e2e8f0; }
+        table tr:hover { background: #f8fafc; }
+        .checkmark { color: #10b981; font-weight: bold; margin-right: 8px; }
+        .footer { margin-top: 50px; padding-top: 30px; border-top: 2px solid #e2e8f0; text-align: center; color: #64748b; }
+        .signature { margin-top: 60px; }
+        .signature-line { border-top: 2px solid #333; width: 300px; margin: 50px auto 10px; }
+        @media print { body { background: white; } .container { box-shadow: none; padding: 40px; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- HEADER -->
+        <div class="header">
+            <img src="{{COMPANY_LOGO}}" alt="3 Pixel Design" class="logo">
+            <h1>PROPOSTA COMERCIAL</h1>
+            <p style="font-size: 20px; color: #64748b;">{{PROJECT_NAME}}</p>
+            <p style="color: #94a3b8;">Cliente: {{CLIENT_NAME}}</p>
+        </div>
+
+        <!-- 1. APRESENTAÇÃO -->
+        <h2>1. Apresentação</h2>
+        <p>Prezado(a) <strong>{{CLIENT_CONTACT_NAME}}</strong>,</p>
+        <p>É com grande satisfação que a <strong>3 Pixel Design</strong> apresenta esta proposta comercial para o desenvolvimento do projeto <strong>{{PROJECT_NAME}}</strong>.</p>
+        <p>Somos uma empresa especializada em desenvolvimento web, com foco em criar soluções digitais que geram resultados reais para nossos clientes. Nossa equipe combina expertise técnica com visão estratégica para entregar projetos que não apenas atendem, mas superam as expectativas.</p>
+
+        <!-- 2. ENTENDIMENTO DO PROJETO -->
+        <h2>2. Entendimento do Projeto</h2>
+        <div class="highlight">
+            {{AI_PROJECT_UNDERSTANDING}}
+        </div>
+
+        <!-- 3. OBJETIVOS -->
+        <h2>3. Objetivos do Projeto</h2>
+        <ul>
+            {{AI_PROJECT_OBJECTIVES}}
+        </ul>
+
+        <!-- 4. ESCOPO -->
+        <h2>4. Escopo do Projeto</h2>
+        
+        <h3>4.1 Páginas e Funcionalidades</h3>
+        {{AI_PAGES_AND_FEATURES}}
+
+        <h3>4.2 Funcionalidades Técnicas</h3>
+        <ul>
+            {{AI_TECHNICAL_FEATURES}}
+        </ul>
+
+        <h3>4.3 Integrações</h3>
+        <ul>
+            {{AI_INTEGRATIONS}}
+        </ul>
+
+        <!-- 5. METODOLOGIA -->
+        <h2>5. Metodologia de Trabalho</h2>
+        
+        <h3>Fase 1: Planejamento e Design</h3>
+        <ul>
+            <li>Reunião de kickoff e alinhamento de expectativas</li>
+            <li>Criação de wireframes e arquitetura de informação</li>
+            <li>Desenvolvimento do design visual (layout)</li>
+            <li>Aprovação do cliente</li>
+        </ul>
+
+        <h3>Fase 2: Desenvolvimento</h3>
+        <ul>
+            <li>Desenvolvimento front-end (HTML, CSS, JavaScript)</li>
+            <li>Desenvolvimento back-end e integrações</li>
+            <li>Implementação de funcionalidades</li>
+            <li>Testes internos de qualidade</li>
+        </ul>
+
+        <h3>Fase 3: Testes e Ajustes</h3>
+        <ul>
+            <li>Testes de usabilidade e responsividade</li>
+            <li>Testes de performance e segurança</li>
+            <li>Ajustes e correções</li>
+            <li>Homologação pelo cliente</li>
+        </ul>
+
+        <h3>Fase 4: Entrega e Treinamento</h3>
+        <ul>
+            <li>Deploy em ambiente de produção</li>
+            <li>Treinamento da equipe do cliente</li>
+            <li>Documentação técnica</li>
+            <li>Suporte pós-lançamento</li>
+        </ul>
+
+        <!-- 6. CRONOGRAMA -->
+        <h2>6. Cronograma</h2>
+        <p><strong>Prazo Total Estimado:</strong> {{ESTIMATED_TIMELINE}}</p>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Fase</th>
+                    <th>Duração</th>
+                    <th>Entregáveis</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{AI_TIMELINE_TABLE}}
+            </tbody>
+        </table>
+
+        <!-- 7. INVESTIMENTO -->
+        <h2>7. Investimento</h2>
+        
+        <div class="value-box">
+            <div class="amount">R$ {{PROJECT_AMOUNT}}</div>
+            <div class="label">Valor Total do Projeto</div>
+        </div>
+
+        <h3>Forma de Pagamento</h3>
+        <ul>
+            <li><strong>Opção 1:</strong> 50% na assinatura do contrato + 50% na entrega</li>
+            <li><strong>Opção 2:</strong> 3x sem juros (entrada + 2 parcelas)</li>
+            <li><strong>Opção 3:</strong> Assinatura mensal de R$ {{MONTHLY_VALUE}} (após desenvolvimento inicial)</li>
+        </ul>
+
+        <!-- 8. O QUE ESTÁ INCLUSO -->
+        <h2>8. O Que Está Incluso</h2>
+        <ul>
+            <li><span class="checkmark">✓</span> Design profissional e responsivo</li>
+            <li><span class="checkmark">✓</span> Desenvolvimento front-end e back-end</li>
+            <li><span class="checkmark">✓</span> Otimização para SEO (básico)</li>
+            <li><span class="checkmark">✓</span> Integração com Google Analytics</li>
+            <li><span class="checkmark">✓</span> Formulários de contato funcionais</li>
+            <li><span class="checkmark">✓</span> Certificado SSL (HTTPS)</li>
+            <li><span class="checkmark">✓</span> Painel administrativo (se aplicável)</li>
+            <li><span class="checkmark">✓</span> Treinamento da equipe</li>
+            <li><span class="checkmark">✓</span> Documentação técnica</li>
+            <li><span class="checkmark">✓</span> {{PLAN_SUPPORT_PERIOD}} de suporte técnico</li>
+        </ul>
+
+        <!-- 9. GARANTIAS -->
+        <h2>9. Garantias e Suporte</h2>
+        <ul>
+            <li><strong>Garantia:</strong> 90 dias contra bugs e erros de funcionamento</li>
+            <li><strong>Suporte:</strong> {{PLAN_SUPPORT_PERIOD}} de suporte técnico incluso</li>
+            <li><strong>Manutenções:</strong> Pequenos ajustes de conteúdo inclusos no período de suporte</li>
+            <li><strong>Atualizações:</strong> Correções de segurança durante o período de garantia</li>
+        </ul>
+
+        <!-- 10. PRÓXIMOS PASSOS -->
+        <h2>10. Próximos Passos</h2>
+        <ol>
+            <li>Aprovação desta proposta pelo cliente</li>
+            <li>Assinatura do contrato de prestação de serviços</li>
+            <li>Pagamento da primeira parcela</li>
+            <li>Reunião de kickoff e início do projeto</li>
+            <li>Desenvolvimento conforme cronograma estabelecido</li>
+        </ol>
+
+        <div class="highlight">
+            <p><strong>Validade da Proposta:</strong> 15 dias corridos a partir da data de emissão.</p>
+            <p><strong>Data de Emissão:</strong> {{PROPOSAL_DATE}}</p>
+        </div>
+
+        <!-- FOOTER -->
+        <div class="footer">
+            <p>Ficamos à disposição para esclarecer qualquer dúvida.</p>
+            <p style="margin-top: 20px;"><strong>Atenciosamente,</strong></p>
+            <p><strong>Equipe 3 Pixel Design</strong></p>
+            <p style="margin-top: 20px; font-size: 14px;">
+                📧 contato@3pixeldesign.com.br<br>
+                📱 (XX) XXXXX-XXXX<br>
+                🌐 www.3pixeldesign.com.br
+            </p>
+        </div>
+
+        <!-- ASSINATURA (se necessário) -->
+        <div class="signature">
+            <div class="signature-line"></div>
+            <p style="text-align: center;"><strong>{{CLIENT_NAME}}</strong></p>
+            <p style="text-align: center; color: #64748b; font-size: 14px;">Assinatura do Cliente</p>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,115 @@
+/* Estilos personalizados para o checkout */
+
+/* Animações */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+body {
+    animation: fadeIn 0.5s ease-in-out;
+}
+
+/* Inputs com foco */
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none;
+}
+
+/* Radio buttons personalizados */
+input[type="radio"]:checked + div {
+    color: #2563eb;
+}
+
+input[type="radio"]:checked ~ * {
+    border-color: #2563eb;
+}
+
+/* Botão de submit com loading */
+button[type="submit"]:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+button[type="submit"].loading {
+    position: relative;
+}
+
+button[type="submit"].loading::after {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    top: 50%;
+    left: 50%;
+    margin-left: -8px;
+    margin-top: -8px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    border-top-color: transparent;
+    animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Validação de campos */
+input.error,
+select.error {
+    border-color: #ef4444;
+}
+
+.error-message {
+    color: #ef4444;
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+}
+
+/* Sticky sidebar em mobile */
+@media (max-width: 1024px) {
+    .sticky {
+        position: relative;
+        top: 0;
+    }
+}
+
+/* Transições suaves */
+* {
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+/* Melhorias de acessibilidade */
+input[type="radio"]:focus,
+input[type="checkbox"]:focus {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+/* Loader para busca de CEP */
+.loading-cep {
+    position: relative;
+}
+
+.loading-cep::after {
+    content: "";
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    margin-top: -8px;
+    width: 16px;
+    height: 16px;
+    border: 2px solid #2563eb;
+    border-radius: 50%;
+    border-top-color: transparent;
+    animation: spin 0.6s linear infinite;
+}

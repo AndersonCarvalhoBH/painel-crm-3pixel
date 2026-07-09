@@ -1,0 +1,19 @@
+{
+  "name": "painel-crm-3-pixel",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "docs:clean": "node tools/build-wiki-site.js --clean",
+    "docs:build": "node tools/build-wiki-site.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "grapesjs": "^0.21.12",
+    "marked": "^12.0.2"
+  }
+}

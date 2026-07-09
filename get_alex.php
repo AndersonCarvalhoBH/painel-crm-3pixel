@@ -1,0 +1,1 @@
+<?php $key = parse_ini_file(".env")["ASAAS_API_KEY"]; $c = curl_init("https://www.asaas.com/api/v3/payments?customer=cus_000005937145&limit=100"); curl_setopt_array($c, [CURLOPT_HTTPHEADER=>["access_token: ".$key], CURLOPT_RETURNTRANSFER=>true]); echo curl_exec($c); ?>

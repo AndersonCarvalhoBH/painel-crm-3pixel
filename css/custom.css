@@ -1,0 +1,17 @@
+/* 
+ * Custom Styles - Painel CRM 3 Pixel
+ * Add your custom CSS rules here. They will override default styles.
+ */
+
+@keyframes spin-slow {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.animate-spin-slow {
+    animation: spin-slow 8s linear infinite;
+}
+
+.max-w-full {
+    max-width: 63% !important;
+}

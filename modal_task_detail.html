@@ -1,0 +1,384 @@
+<!-- Modal Detalhado de Tarefa - Inspirado no ClickUp -->
+<div id="taskDetailModal"
+    class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 overflow-y-auto">
+    <div class="bg-white w-full max-w-6xl mx-4 my-8 rounded-xl shadow-2xl flex flex-col max-h-[90vh]">
+        <!-- Header do Modal -->
+        <div class="border-b border-gray-200 px-6 py-4 flex items-center justify-between flex-shrink-0">
+            <div class="flex items-center gap-3 flex-1">
+                <button id="taskDetailTimer"
+                    class="w-10 h-10 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center transition">
+                    <i class="fas fa-play text-sm"></i>
+                </button>
+                <div id="taskDetailTimerDisplay" class="text-2xl font-mono font-bold text-gray-900">
+                    00:00:00
+                </div>
+                <div class="flex items-center gap-2 ml-4">
+                    <img id="taskDetailUserAvatar" src="" alt="" class="w-8 h-8 rounded-full hidden">
+                    <img id="taskDetailUserAvatar2" src="" alt="" class="w-8 h-8 rounded-full hidden">
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="shareTask()" class="px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-lg text-sm">
+                    <i class="fas fa-share-alt mr-1"></i> Compartilhar
+                </button>
+                <button onclick="closeTaskDetailModal()" class="text-gray-400 hover:text-gray-600 p-2">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Conteúdo Principal -->
+        <div class="flex flex-1 overflow-hidden">
+            <!-- Coluna Esquerda - Conteúdo Principal -->
+            <div class="flex-1 overflow-y-auto p-6">
+                <!-- Título da Tarefa -->
+                <div class="mb-6">
+                    <input type="text" id="taskDetailTitle"
+                        class="text-2xl font-bold text-gray-900 w-full border-none focus:outline-none focus:ring-2 focus:ring-blue-500 rounded px-2 py-1"
+                        placeholder="Nome da tarefa">
+                    <div class="flex items-center gap-2 mt-2 text-sm text-gray-500">
+                        <span>#<span id="taskDetailId"></span></span>
+                        <span>Criada por <span id="taskDetailCreatedBy"></span> em <span
+                                id="taskDetailCreatedAt"></span></span>
+                    </div>
+                </div>
+
+                <!-- Abas -->
+                <div class="border-b border-gray-200 mb-6">
+                    <div class="flex gap-6">
+                        <button class="task-tab px-4 py-2 border-b-2 border-blue-600 text-blue-600 font-medium text-sm"
+                            data-tab="description" onclick="switchTaskTab('description')">
+                            Descrição
+                        </button>
+                        <button
+                            class="task-tab px-4 py-2 border-b-2 border-transparent text-gray-600 hover:text-gray-900 font-medium text-sm"
+                            data-tab="requirements" onclick="switchTaskTab('requirements')">
+                            Requisitos da etapa
+                        </button>
+                        <button
+                            class="task-tab px-4 py-2 border-b-2 border-transparent text-gray-600 hover:text-gray-900 font-medium text-sm"
+                            data-tab="comments" onclick="switchTaskTab('comments')">
+                            Comentários <span class="ml-1 px-2 py-0.5 bg-gray-200 rounded-full text-xs"
+                                id="taskCommentsCount">0</span>
+                        </button>
+                        <button
+                            class="task-tab px-4 py-2 border-b-2 border-transparent text-gray-600 hover:text-gray-900 font-medium text-sm"
+                            data-tab="attachments" onclick="switchTaskTab('attachments')">
+                            Anexos
+                        </button>
+                        <button
+                            class="task-tab px-4 py-2 border-b-2 border-transparent text-gray-600 hover:text-gray-900 font-medium text-sm"
+                            data-tab="subtasks" onclick="switchTaskTab('subtasks')">
+                            Subtarefas <span class="ml-1 px-2 py-0.5 bg-gray-200 rounded-full text-xs"
+                                id="taskSubtasksCount">0</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Conteúdo das Abas -->
+                <div id="taskTabContent">
+                    <!-- Aba Descrição -->
+                    <div id="tab-description" class="task-tab-content">
+                        <div class="border border-gray-300 rounded-lg">
+                            <div class="border-b border-gray-300 p-2 flex gap-2 bg-gray-50">
+                                <button onclick="document.execCommand('bold')"
+                                    class="px-2 py-1 hover:bg-gray-200 rounded" title="Negrito">
+                                    <i class="fas fa-bold"></i>
+                                </button>
+                                <button onclick="document.execCommand('italic')"
+                                    class="px-2 py-1 hover:bg-gray-200 rounded" title="Itálico">
+                                    <i class="fas fa-italic"></i>
+                                </button>
+                                <button onclick="document.execCommand('underline')"
+                                    class="px-2 py-1 hover:bg-gray-200 rounded" title="Sublinhado">
+                                    <i class="fas fa-underline"></i>
+                                </button>
+                                <div class="border-l border-gray-300 mx-1"></div>
+                                <button onclick="document.execCommand('insertUnorderedList')"
+                                    class="px-2 py-1 hover:bg-gray-200 rounded" title="Lista">
+                                    <i class="fas fa-list-ul"></i>
+                                </button>
+                                <button onclick="document.execCommand('insertOrderedList')"
+                                    class="px-2 py-1 hover:bg-gray-200 rounded" title="Lista Numerada">
+                                    <i class="fas fa-list-ol"></i>
+                                </button>
+                            </div>
+                            <div id="taskDescriptionEditor" contenteditable="true"
+                                class="min-h-[200px] p-4 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Aba Requisitos -->
+                    <div id="tab-requirements" class="task-tab-content hidden">
+                        <div class="space-y-3">
+                            <div id="taskChecklist"></div>
+                            <button onclick="addChecklistItem()"
+                                class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+                                <i class="fas fa-plus mr-1"></i> Adicionar item
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Aba Comentários -->
+                    <div id="tab-comments" class="task-tab-content hidden">
+                        <div class="space-y-4">
+                            <div id="taskCommentsList" class="space-y-3 mb-4"></div>
+                            <div class="border border-gray-300 rounded-lg p-3">
+                                <textarea id="newCommentText" rows="3"
+                                    class="w-full border-none focus:outline-none resize-none"
+                                    placeholder="Escrever um comentário..."></textarea>
+                                <div class="flex items-center justify-between mt-2">
+                                    <div class="flex items-center gap-2 text-gray-400">
+                                        <button class="hover:text-gray-600"><i class="fas fa-bold"></i></button>
+                                        <button class="hover:text-gray-600"><i class="fas fa-italic"></i></button>
+                                        <button class="hover:text-gray-600"><i class="fas fa-link"></i></button>
+                                        <button class="hover:text-gray-600"><i class="fas fa-paperclip"></i></button>
+                                    </div>
+                                    <button onclick="addComment()"
+                                        class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+                                        Comentar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Aba Anexos -->
+                    <div id="tab-attachments" class="task-tab-content hidden">
+                        <div class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
+                            <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-3"></i>
+                            <p class="text-gray-600 mb-2">Arraste arquivos aqui ou clique para fazer upload</p>
+                            <input type="file" id="taskAttachmentInput" multiple class="hidden"
+                                onchange="uploadAttachments(this.files)">
+                            <button onclick="document.getElementById('taskAttachmentInput').click()"
+                                class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+                                Selecionar Arquivos
+                            </button>
+                        </div>
+                        <div id="taskAttachmentsList" class="mt-4 space-y-2"></div>
+                    </div>
+
+                    <!-- Aba Subtarefas -->
+                    <div id="tab-subtasks" class="task-tab-content hidden">
+                        <div class="space-y-3">
+                            <div id="taskSubtasksList"></div>
+                            <button onclick="addSubtask()"
+                                class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+                                <i class="fas fa-plus mr-1"></i> Adicionar subtarefa
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Coluna Direita - Sidebar -->
+            <div class="w-80 border-l border-gray-200 overflow-y-auto p-6 bg-gray-50 flex-shrink-0">
+
+
+                <!-- Status -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase">Status</label>
+                        <button class="text-blue-600 hover:text-blue-700 text-xs font-medium">Adicionar</button>
+                    </div>
+                    <select id="taskDetailStatus" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="not_started">Não Iniciado</option>
+                        <option value="in_progress">Em Progresso</option>
+                        <option value="testing">Em Teste</option>
+                        <option value="awaiting_feedback">Aguardando Feedback</option>
+                        <option value="completed">Completo</option>
+                    </select>
+                </div>
+
+                <!-- Prioridade -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase">Prioridade</label>
+                        <button class="text-blue-600 hover:text-blue-700 text-xs font-medium">Adicionar</button>
+                    </div>
+                    <select id="taskDetailPriority" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="low">🟢 Baixa</option>
+                        <option value="medium">🟡 Média</option>
+                        <option value="high">🟠 Alta</option>
+                        <option value="urgent">🔴 Urgente</option>
+                    </select>
+                </div>
+
+                <!-- Responsável -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase flex items-center gap-1">
+                            <i class="fas fa-user-tie"></i> Responsável
+                        </label>
+                    </div>
+                    <select id="taskDetailAssignedTo"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="">Selecione um responsável</option>
+                    </select>
+                </div>
+
+                <!-- Tags -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase flex items-center gap-1">
+                            <i class="fas fa-tags"></i> Tags
+                            <i class="fas fa-info-circle text-gray-400 text-xs"></i>
+                        </label>
+                        <button onclick="addTag()"
+                            class="text-blue-600 hover:text-blue-700 text-xs font-medium">Adicionar</button>
+                    </div>
+                    <div id="taskDetailTags" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <!-- Cliente -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase flex items-center gap-1">
+                            <i class="fas fa-user"></i> Cliente
+                        </label>
+                    </div>
+                    <select id="taskDetailClient" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                        onchange="loadProjectsForTaskModalOnChange()">
+                        <option value="">Selecione um cliente</option>
+                    </select>
+                </div>
+
+                <!-- Tipo -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase flex items-center gap-1">
+                            <i class="fas fa-layer-group"></i> Tipo
+                            <i class="fas fa-info-circle text-gray-400 text-xs"></i>
+                        </label>
+                        <button class="text-blue-600 hover:text-blue-700 text-xs font-medium">Ajustes no site</button>
+                    </div>
+                </div>
+
+                <!-- Projeto -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase flex items-center gap-1">
+                            <i class="fas fa-folder"></i> Projeto
+                            <i class="fas fa-info-circle text-gray-400 text-xs"></i>
+                        </label>
+                    </div>
+                    <select id="taskDetailProject" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="">Selecione um projeto</option>
+                    </select>
+                </div>
+
+
+
+                <!-- Entregas desejadas -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase flex items-center gap-1">
+                            <i class="fas fa-calendar-times"></i> Entregas desejadas
+                            <i class="fas fa-info-circle text-gray-400 text-xs"></i>
+                        </label>
+                        <button onclick="clearDueDate()"
+                            class="text-blue-600 hover:text-blue-700 text-xs font-medium">Adicionar</button>
+                    </div>
+                    <input type="date" id="taskDetailDueDate"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                </div>
+
+
+
+                <!-- Tempo nesta tarefa -->
+                <div class="mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-gray-700 uppercase flex items-center gap-1">
+                            <i class="fas fa-clock"></i> Tempo nesta tarefa
+                            <i class="fas fa-info-circle text-gray-400 text-xs"></i>
+                        </label>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between text-sm">
+                            <span class="text-gray-600">Tempo nesta tarefa</span>
+                            <span class="font-medium" id="taskDetailTotalTime">00:00</span>
+                        </div>
+                        <div class="flex items-center justify-between text-sm">
+                            <span class="text-gray-600">Tempo nas subtarefas</span>
+                            <span class="font-medium" id="taskDetailSubtasksTime">0h00</span>
+                        </div>
+                        <div class="flex items-center justify-between text-sm border-t pt-2">
+                            <span class="text-gray-700 font-semibold">Tempo total</span>
+                            <span class="font-bold" id="taskDetailGrandTotalTime">0h00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Faturamento -->
+                <div class="mb-6 bg-green-50 border border-green-200 rounded-lg p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <label class="text-xs font-semibold text-green-800 uppercase flex items-center gap-1">
+                            <i class="fas fa-dollar-sign"></i> Faturamento
+                        </label>
+                    </div>
+                    <div class="space-y-3">
+                        <!-- Tarefa Faturável -->
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm text-gray-700">Tarefa Faturável</span>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="taskDetailBillable" class="sr-only peer"
+                                    onchange="updateBillableStatus()">
+                                <div
+                                    class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600">
+                                </div>
+                            </label>
+                        </div>
+
+                        <!-- Valor por Hora -->
+                        <div>
+                            <label class="text-xs text-gray-600 mb-1 block">Valor por Hora (R$)</label>
+                            <input type="number" id="taskDetailHourlyRate" step="0.01" min="0"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="0.00"
+                                oninput="calculateTaskCost()" onchange="calculateTaskCost()">
+                        </div>
+
+                        <!-- Horas Estimadas -->
+                        <div>
+                            <label class="text-xs text-gray-600 mb-1 block">Horas Estimadas</label>
+                            <input type="number" id="taskDetailEstimatedHours" step="0.5" min="0"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="0.0">
+                        </div>
+
+                        <!-- Custo Total -->
+                        <div class="border-t border-green-200 pt-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-sm font-semibold text-gray-700">Custo Total</span>
+                                <span class="text-lg font-bold text-green-600" id="taskDetailTotalCost">R$ 0,00</span>
+                            </div>
+                            <div class="text-xs text-gray-500 mt-1">
+                                Baseado em <span id="taskDetailHoursWorked">0.0</span>h trabalhadas
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="border-t border-gray-200 px-6 py-4 flex items-center justify-between flex-shrink-0 bg-gray-50">
+            <div class="text-xs text-gray-500">
+                Atualizada em <span id="taskDetailUpdatedAt"></span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="deleteTaskFromModal()"
+                    class="px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg text-sm font-medium">
+                    <i class="fas fa-trash mr-1"></i> Deletar
+                </button>
+                <button onclick="closeTaskDetailModal()"
+                    class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm font-medium">
+                    Cancelar
+                </button>
+                <button onclick="saveTaskDetails()"
+                    class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">
+                    <i class="fas fa-save mr-1"></i> Salvar Alterações
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

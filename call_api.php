@@ -1,0 +1,1 @@
+<?php session_start(); $_SESSION["user_id"] = 1; $_SESSION["role"] = "admin"; $_GET["action"] = "list"; $_GET["start_date"] = "2026-03-01"; $_GET["end_date"] = "2026-04-30"; require "api_financeiro.php"; ?>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contrato de Prestação de Serviços - {{CONTRACT_NUMBER}}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Times New Roman', Times, serif; line-height: 1.8; color: #000; background: #fff; font-size: 12pt; }
+        .container { max-width: 800px; margin: 40px auto; padding: 60px; }
+        .header { text-align: center; margin-bottom: 40px; border-bottom: 2px solid #000; padding-bottom: 20px; }
+        h1 { font-size: 18pt; font-weight: bold; margin-bottom: 10px; text-transform: uppercase; }
+        h2 { font-size: 14pt; font-weight: bold; margin-top: 30px; margin-bottom: 15px; text-transform: uppercase; }
+        h3 { font-size: 12pt; font-weight: bold; margin-top: 20px; margin-bottom: 10px; }
+        p { margin-bottom: 15px; text-align: justify; }
+        .clause { margin-bottom: 25px; }
+        .clause-title { font-weight: bold; margin-bottom: 10px; }
+        ul { margin-left: 40px; margin-bottom: 15px; }
+        li { margin-bottom: 8px; }
+        .parties { background: #f5f5f5; padding: 20px; margin: 20px 0; border: 1px solid #ccc; }
+        .party { margin-bottom: 15px; }
+        .party-label { font-weight: bold; text-transform: uppercase; margin-bottom: 5px; }
+        .signature-section { margin-top: 60px; page-break-inside: avoid; }
+        .signature-block { margin-top: 50px; text-align: center; }
+        .signature-line { border-top: 1px solid #000; width: 400px; margin: 0 auto; padding-top: 5px; }
+        .witness-section { margin-top: 50px; display: flex; justify-content: space-between; }
+        .witness { width: 45%; text-align: center; }
+        .witness-line { border-top: 1px solid #000; margin-bottom: 5px; padding-top: 5px; }
+        @media print { body { margin: 0; } .container { padding: 40px; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- HEADER -->
+        <div class="header">
+            <h1>Contrato de Prestação de Serviços</h1>
+            <p style="font-size: 14pt; margin-top: 10px;">Desenvolvimento de Website</p>
+            <p style="font-size: 11pt; margin-top: 10px;"><strong>CONTRATO Nº:</strong> {{CONTRACT_NUMBER}}</p>
+        </div>
+
+        <!-- PARTES -->
+        <h2>Das Partes</h2>
+        
+        <div class="parties">
+            <div class="party">
+                <div class="party-label">Contratante:</div>
+                <p><strong>Nome/Razão Social:</strong> {{CLIENT_NAME}}</p>
+                <p><strong>CPF/CNPJ:</strong> {{CLIENT_DOCUMENT}}</p>
+                <p><strong>Endereço:</strong> {{CLIENT_ADDRESS}}</p>
+                <p><strong>Cidade/Estado:</strong> {{CLIENT_CITY}}/{{CLIENT_STATE}}</p>
+                <p><strong>CEP:</strong> {{CLIENT_POSTAL_CODE}}</p>
+                <p><strong>E-mail:</strong> {{CLIENT_EMAIL}}</p>
+                <p><strong>Telefone:</strong> {{CLIENT_PHONE}}</p>
+            </div>
+
+            <div class="party">
+                <div class="party-label">Contratada:</div>
+                <p><strong>Razão Social:</strong> 3 Pixel Design Ltda</p>
+                <p><strong>CNPJ:</strong> {{COMPANY_CNPJ}}</p>
+                <p><strong>Endereço:</strong> {{COMPANY_ADDRESS}}</p>
+                <p><strong>E-mail:</strong> contato@3pixeldesign.com.br</p>
+                <p><strong>Telefone:</strong> {{COMPANY_PHONE}}</p>
+            </div>
+        </div>
+
+        <p>As partes acima identificadas têm, entre si, justo e acertado o presente <strong>Contrato de Prestação de Serviços</strong>, que se regerá pelas cláusulas seguintes e pelas condições descritas no presente.</p>
+
+        <!-- CLÁUSULA 1 - OBJETO -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 1ª - DO OBJETO</div>
+            <p>1.1. O presente contrato tem por objeto a prestação de serviços de desenvolvimento de website, conforme especificações técnicas e funcionais descritas neste instrumento.</p>
+            <p>1.2. <strong>Projeto:</strong> {{PROJECT_NAME}}</p>
+            <p>1.3. <strong>Descrição do Escopo:</strong></p>
+            {{AI_CONTRACT_SCOPE}}
+        </div>
+
+        <!-- CLÁUSULA 2 - ESPECIFICAÇÕES -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 2ª - DAS ESPECIFICAÇÕES TÉCNICAS</div>
+            <p>2.1. O website será desenvolvido com as seguintes características técnicas:</p>
+            {{AI_TECHNICAL_SPECS}}
+            
+            <p>2.2. <strong>Páginas incluídas no projeto:</strong></p>
+            {{AI_PAGES_LIST}}
+            
+            <p>2.3. <strong>Funcionalidades implementadas:</strong></p>
+            {{AI_FEATURES_LIST}}
+        </div>
+
+        <!-- CLÁUSULA 3 - VALOR E PAGAMENTO -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 3ª - DO VALOR E FORMA DE PAGAMENTO</div>
+            <p>3.1. O valor total dos serviços objeto deste contrato é de <strong>R$ {{PROJECT_AMOUNT}}</strong> ({{PROJECT_AMOUNT_WORDS}}).</p>
+            
+            <p>3.2. <strong>Forma de pagamento:</strong></p>
+            {{PAYMENT_TERMS}}
+            
+            <p>3.3. Os valores acordados não incluem:</p>
+            <ul>
+                <li>Registro de domínio (.com.br, .com, etc.)</li>
+                <li>Serviços de hospedagem (hosting)</li>
+                <li>Certificado SSL (quando não incluído no plano de hospedagem)</li>
+                <li>Banco de imagens premium (fotos pagas)</li>
+                <li>Manutenções e alterações futuras não previstas neste contrato</li>
+                <li>Serviços de marketing digital e gestão de redes sociais</li>
+            </ul>
+            
+            <p>3.4. O não pagamento de qualquer parcela na data acordada acarretará:</p>
+            <ul>
+                <li>Suspensão imediata dos trabalhos</li>
+                <li>Multa de 2% (dois por cento) sobre o valor em atraso</li>
+                <li>Juros de mora de 1% (um por cento) ao mês</li>
+                <li>Correção monetária pelo IGPM/FGV</li>
+            </ul>
+        </div>
+
+        <!-- CLÁUSULA 4 - PRAZOS -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 4ª - DOS PRAZOS DE EXECUÇÃO</div>
+            <p>4.1. O prazo para conclusão e entrega do projeto é de <strong>{{PROJECT_DEADLINE}}</strong>, contados a partir da data de assinatura deste contrato e confirmação do pagamento da primeira parcela.</p>
+            
+            <p>4.2. O cronograma de execução será dividido nas seguintes fases:</p>
+            {{AI_TIMELINE_PHASES}}
+            
+            <p>4.3. Os prazos estabelecidos poderão ser prorrogados nas seguintes hipóteses:</p>
+            <ul>
+                <li>Atraso no fornecimento de conteúdo (textos, imagens, vídeos) pelo CONTRATANTE</li>
+                <li>Atraso na aprovação de entregas parciais (design, layout, funcionalidades)</li>
+                <li>Solicitações de alterações significativas no escopo do projeto</li>
+                <li>Casos fortuitos ou de força maior</li>
+            </ul>
+            
+            <p>4.4. Para cada dia de atraso causado pelo CONTRATANTE, será acrescido 1 (um) dia útil ao prazo final de entrega.</p>
+        </div>
+
+        <!-- CLÁUSULA 5 - OBRIGAÇÕES DA CONTRATADA -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 5ª - DAS OBRIGAÇÕES DA CONTRATADA</div>
+            <p>5.1. São obrigações da CONTRATADA:</p>
+            <ul>
+                <li>Desenvolver o website conforme especificações técnicas e funcionais acordadas</li>
+                <li>Fornecer suporte técnico durante todo o período de desenvolvimento</li>
+                <li>Realizar testes de qualidade, usabilidade e compatibilidade antes da entrega</li>
+                <li>Entregar o projeto dentro do prazo estabelecido, salvo prorrogações justificadas</li>
+                <li>Manter absoluto sigilo sobre todas as informações do CONTRATANTE</li>
+                <li>Comunicar imediatamente qualquer problema técnico ou impedimento</li>
+                <li>Fornecer treinamento básico sobre o uso do sistema desenvolvido</li>
+                <li>Entregar documentação técnica do projeto</li>
+            </ul>
+        </div>
+
+        <!-- CLÁUSULA 6 - OBRIGAÇÕES DO CONTRATANTE -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 6ª - DAS OBRIGAÇÕES DO CONTRATANTE</div>
+            <p>6.1. São obrigações do CONTRATANTE:</p>
+            <ul>
+                <li>Fornecer todo conteúdo necessário (textos, imagens, logos, vídeos) em formato adequado</li>
+                <li>Responder às solicitações da CONTRATADA em até 48 (quarenta e oito) horas úteis</li>
+                <li>Realizar os pagamentos conforme acordado neste contrato</li>
+                <li>Aprovar ou solicitar ajustes nas entregas parciais em até 5 (cinco) dias úteis</li>
+                <li>Fornecer acessos necessários (hospedagem, domínio, e-mail, etc.) quando solicitado</li>
+                <li>Designar um responsável para comunicação e aprovações do projeto</li>
+                <li>Respeitar os direitos autorais de terceiros no conteúdo fornecido</li>
+            </ul>
+        </div>
+
+        <!-- CLÁUSULA 7 - APROVAÇÃO E AJUSTES -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 7ª - DA APROVAÇÃO E RODADAS DE AJUSTES</div>
+            <p>7.1. O CONTRATANTE terá direito a <strong>{{ADJUSTMENT_ROUNDS}} rodadas de ajustes</strong> sem custo adicional durante o desenvolvimento do projeto.</p>
+            
+            <p>7.2. Considera-se "rodada de ajustes" o conjunto de modificações solicitadas após a apresentação de cada entrega parcial (design, funcionalidades, etc.).</p>
+            
+            <p>7.3. Ajustes solicitados após a aprovação final do projeto serão considerados como serviços adicionais e cobrados separadamente, conforme tabela de valores vigente.</p>
+            
+            <p>7.4. O CONTRATANTE terá até <strong>5 (cinco) dias úteis</strong> para aprovar cada entrega parcial. Após este prazo sem manifestação, a entrega será considerada automaticamente aprovada.</p>
+            
+            <p>7.5. Alterações que impliquem em mudança significativa do escopo original serão orçadas separadamente e poderão impactar no prazo de entrega.</p>
+        </div>
+
+        <!-- CLÁUSULA 8 - PROPRIEDADE INTELECTUAL -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 8ª - DA PROPRIEDADE INTELECTUAL</div>
+            <p>8.1. Após a quitação integral dos valores acordados neste contrato, todos os direitos sobre o código-fonte e design desenvolvidos pela CONTRATADA serão transferidos ao CONTRATANTE.</p>
+            
+            <p>8.2. A CONTRATADA reserva-se o direito de utilizar o projeto desenvolvido em seu portfólio, website e materiais de divulgação, salvo acordo em contrário formalizado por escrito.</p>
+            
+            <p>8.3. Imagens, fontes, plugins, bibliotecas e outros recursos de terceiros utilizados no projeto seguem suas respectivas licenças de uso, sendo responsabilidade do CONTRATANTE a renovação quando necessário.</p>
+            
+            <p>8.4. O CONTRATANTE declara ser o legítimo proprietário ou possuir autorização para uso de todo o conteúdo fornecido (textos, imagens, logos, vídeos), isentando a CONTRATADA de qualquer responsabilidade sobre direitos autorais.</p>
+        </div>
+
+        <!-- CLÁUSULA 9 - GARANTIA E SUPORTE -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 9ª - DA GARANTIA E SUPORTE TÉCNICO</div>
+            <p>9.1. A CONTRATADA oferece garantia de <strong>90 (noventa) dias</strong> contados a partir da entrega final, contra bugs, erros de funcionamento e problemas técnicos relacionados ao desenvolvimento.</p>
+            
+            <p>9.2. A garantia cobre exclusivamente:</p>
+            <ul>
+                <li>Correção de bugs e erros de programação</li>
+                <li>Problemas de compatibilidade com navegadores</li>
+                <li>Falhas de funcionamento das funcionalidades desenvolvidas</li>
+            </ul>
+            
+            <p>9.3. A garantia <strong>NÃO</strong> cobre:</p>
+            <ul>
+                <li>Desenvolvimento de novos recursos ou funcionalidades</li>
+                <li>Alterações de conteúdo, textos ou imagens</li>
+                <li>Modificações de layout ou design</li>
+                <li>Problemas causados por alterações realizadas por terceiros</li>
+                <li>Problemas de hospedagem, domínio ou servidor</li>
+                <li>Incompatibilidade com plugins ou sistemas de terceiros instalados posteriormente</li>
+            </ul>
+            
+            <p>9.4. Após o período de garantia, o suporte técnico será cobrado conforme tabela de valores vigente da CONTRATADA.</p>
+            
+            <p>9.5. O CONTRATANTE poderá contratar plano de manutenção mensal para suporte contínuo e atualizações.</p>
+        </div>
+
+        <!-- CLÁUSULA 10 - CONFIDENCIALIDADE -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 10ª - DA CONFIDENCIALIDADE</div>
+            <p>10.1. As partes se comprometem a manter sigilo absoluto sobre todas as informações confidenciais trocadas durante a execução deste contrato.</p>
+            
+            <p>10.2. Consideram-se informações confidenciais: dados comerciais, estratégias de negócio, informações técnicas, credenciais de acesso, entre outras informações sensíveis.</p>
+            
+            <p>10.3. A obrigação de confidencialidade permanecerá válida mesmo após o término deste contrato, pelo prazo de 5 (cinco) anos.</p>
+        </div>
+
+        <!-- CLÁUSULA 11 - RESCISÃO -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 11ª - DA RESCISÃO CONTRATUAL</div>
+            <p>11.1. O presente contrato poderá ser rescindido por qualquer das partes mediante aviso prévio de 15 (quinze) dias, formalizado por escrito.</p>
+            
+            <p>11.2. <strong>Em caso de rescisão pelo CONTRATANTE:</strong></p>
+            <ul>
+                <li>Serão cobrados todos os serviços já executados até a data da rescisão</li>
+                <li>Não haverá devolução de valores já pagos referentes a serviços executados</li>
+                <li>O CONTRATANTE receberá todo material desenvolvido até o momento</li>
+            </ul>
+            
+            <p>11.3. <strong>Em caso de rescisão pela CONTRATADA:</strong></p>
+            <ul>
+                <li>Haverá devolução proporcional de valores pagos referentes a serviços não executados</li>
+                <li>O CONTRATANTE receberá todo material desenvolvido até o momento</li>
+            </ul>
+            
+            <p>11.4. O contrato será automaticamente rescindido em caso de:</p>
+            <ul>
+                <li>Inadimplência superior a 30 (trinta) dias</li>
+                <li>Descumprimento de cláusulas essenciais deste contrato</li>
+                <li>Falência ou recuperação judicial de qualquer das partes</li>
+            </ul>
+        </div>
+
+        <!-- CLÁUSULA 12 - DISPOSIÇÕES GERAIS -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 12ª - DAS DISPOSIÇÕES GERAIS</div>
+            <p>12.1. Este contrato substitui e cancela todos os acordos, propostas e entendimentos anteriores, verbais ou escritos, entre as partes.</p>
+            
+            <p>12.2. Qualquer alteração neste contrato deverá ser formalizada por escrito e assinada por ambas as partes.</p>
+            
+            <p>12.3. A tolerância de uma parte com relação a qualquer infração da outra não constituirá novação ou renúncia de direitos.</p>
+            
+            <p>12.4. Se qualquer cláusula deste contrato for considerada inválida ou inexequível, as demais cláusulas permanecerão em pleno vigor.</p>
+            
+            <p>12.5. As partes declaram que leram, compreenderam e concordam com todos os termos deste contrato.</p>
+        </div>
+
+        <!-- CLÁUSULA 13 - FORO -->
+        <div class="clause">
+            <div class="clause-title">CLÁUSULA 13ª - DO FORO</div>
+            <p>13.1. Fica eleito o foro da comarca de <strong>{{COMPANY_CITY}}</strong>, Estado de <strong>{{COMPANY_STATE}}</strong>, para dirimir quaisquer dúvidas ou controvérsias oriundas deste contrato, com renúncia expressa a qualquer outro, por mais privilegiado que seja.</p>
+        </div>
+
+        <!-- ASSINATURAS -->
+        <div class="signature-section">
+            <p style="text-align: center; margin-bottom: 10px;">E, por estarem assim justos e contratados, firmam o presente instrumento em 2 (duas) vias de igual teor e forma, na presença de 2 (duas) testemunhas.</p>
+            
+            <p style="text-align: center; margin-top: 30px;"><strong>{{CONTRACT_CITY}}, {{CONTRACT_DATE}}</strong></p>
+
+            <div class="signature-block">
+                <div class="signature-line">
+                    <strong>{{CLIENT_NAME}}</strong><br>
+                    <span style="font-size: 10pt;">CONTRATANTE</span><br>
+                    <span style="font-size: 10pt;">CPF/CNPJ: {{CLIENT_DOCUMENT}}</span>
+                </div>
+            </div>
+
+            <div class="signature-block">
+                <div class="signature-line">
+                    <strong>3 Pixel Design Ltda</strong><br>
+                    <span style="font-size: 10pt;">CONTRATADA</span><br>
+                    <span style="font-size: 10pt;">CNPJ: {{COMPANY_CNPJ}}</span>
+                </div>
+            </div>
+
+            <div class="witness-section">
+                <div class="witness">
+                    <div class="witness-line">
+                        <strong>TESTEMUNHA 1</strong>
+                    </div>
+                    <p style="font-size: 10pt;">Nome: _______________________</p>
+                    <p style="font-size: 10pt;">CPF: _______________________</p>
+                </div>
+
+                <div class="witness">
+                    <div class="witness-line">
+                        <strong>TESTEMUNHA 2</strong>
+                    </div>
+                    <p style="font-size: 10pt;">Nome: _______________________</p>
+                    <p style="font-size: 10pt;">CPF: _______________________</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

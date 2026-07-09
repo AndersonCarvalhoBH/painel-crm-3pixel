@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(php \"C:\\\\Users\\\\DELL\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\i--Meu-Drive-BACKUP-NOVO---18-09-2024-3-PIXEL-MEUS-PROJETOS-IA-painel-CRM-3-pixel\\\\f310617f-3da8-49c4-b10f-21f43763200f\\\\scratchpad\\\\apply_migration_008.php\")",
+      "Bash(php -r ' *)",
+      "Bash(curl -V)",
+      "Bash(php \"C:\\\\Users\\\\DELL\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\i--Meu-Drive-BACKUP-NOVO---18-09-2024-3-PIXEL-MEUS-PROJETOS-IA-painel-CRM-3-pixel\\\\f310617f-3da8-49c4-b10f-21f43763200f\\\\scratchpad\\\\test_ftps.php\")",
+      "Bash(php -l config/ftp_config.php)",
+      "Bash(php -l config/config.php)",
+      "Bash(php -l tools/deploy_files.php)"
+    ]
+  }
+}

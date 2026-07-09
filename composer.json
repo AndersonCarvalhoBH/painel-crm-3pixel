@@ -1,0 +1,8 @@
+{
+    "require": {
+        "phpmailer/phpmailer": "^7.0",
+        "mpdf/mpdf": "^8.1",
+        "phpoffice/phpspreadsheet": "^5.4",
+        "google/apiclient": "^2.19"
+    }
+}

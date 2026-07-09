@@ -1,0 +1,25 @@
+.env
+.env.*
+!.env.example
+vendor/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+tools/deploy_log.txt
+
+sync_config.jsonc
+
+# Documentacao interna de desenvolvimento - nao vai para producao
+/docs
+documentacao/site/
+_QUARENTENA_SEGURANCA_*/
+_LIXEIRA_*/
+_DOCUMENTACAO_ANTIGA_*/
+__pycache__/
+*.pyc
+
+# Dados de runtime / uploads de usuario - nao sao codigo, podem conter dados de clientes
+logs/
+backups/
+uploads/

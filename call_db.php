@@ -1,0 +1,1 @@
+<?php require "config/database.php"; $pdo = Database::getInstance()->getConnection(); $stmt = $pdo->query("SELECT id, name, asaas_customer_id, asaas_id FROM clients"); $rows = $stmt->fetchAll(PDO::FETCH_ASSOC); foreach ($rows as $r) { if (stripos($r["name"], "alex") !== false) print_r($r); } ?>

@@ -1,0 +1,244 @@
+<!-- Modal de Edição de Permissões de Cliente -->
+<!-- Este código deve ser adicionado ao admin.php antes do </body> -->
+
+<!-- Modal -->
+<div id="permissionsModal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center">
+                <i class="fas fa-shield-alt text-white text-2xl mr-3"></i>
+                <div>
+                    <h3 class="text-xl font-bold text-white">Editar Permissões</h3>
+                    <p class="text-indigo-100 text-sm" id="permissionsUserName">Carregando...</p>
+                </div>
+            </div>
+            <button onclick="closePermissionsModal()" class="text-white hover:text-indigo-200 transition">
+                <i class="fas fa-times text-2xl"></i>
+            </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-6 overflow-y-auto max-h-[calc(90vh-180px)]">
+            <input type="hidden" id="permissionsUserId">
+            
+            <!-- Permissões Grid -->
+            <div class="space-y-4">
+                <!-- Dashboard -->
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                        <i class="fas fa-home text-blue-600 mr-2"></i>
+                        Dashboard
+                    </h4>
+                    <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                        <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="dashboard" checked>
+                        <span class="text-gray-700">Acessar Dashboard</span>
+                    </label>
+                </div>
+
+                <!-- Projetos -->
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                        <i class="fas fa-project-diagram text-purple-600 mr-2"></i>
+                        Projetos
+                    </h4>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="projects_view" checked>
+                            <span class="text-gray-700">Visualizar Projetos</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="projects_edit">
+                            <span class="text-gray-700">Editar Projetos</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="projects_files">
+                            <span class="text-gray-700">Gerenciar Arquivos</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Financeiro -->
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                        <i class="fas fa-dollar-sign text-green-600 mr-2"></i>
+                        Financeiro
+                    </h4>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="invoices_view" checked>
+                            <span class="text-gray-700">Visualizar Faturas</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="invoices_download" checked>
+                            <span class="text-gray-700">Baixar Faturas</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="payments_view" checked>
+                            <span class="text-gray-700">Visualizar Pagamentos</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Suporte -->
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                        <i class="fas fa-headset text-orange-600 mr-2"></i>
+                        Suporte
+                    </h4>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="tickets_create" checked>
+                            <span class="text-gray-700">Criar Tickets</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="tickets_view" checked>
+                            <span class="text-gray-700">Visualizar Tickets</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Documentos -->
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                        <i class="fas fa-file-alt text-red-600 mr-2"></i>
+                        Documentos
+                    </h4>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="documents_view" checked>
+                            <span class="text-gray-700">Visualizar Documentos</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="documents_download" checked>
+                            <span class="text-gray-700">Baixar Documentos</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Perfil -->
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-semibold text-gray-900 mb-3 flex items-center">
+                        <i class="fas fa-user-cog text-gray-600 mr-2"></i>
+                        Perfil
+                    </h4>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="profile_edit" checked>
+                            <span class="text-gray-700">Editar Perfil</span>
+                        </label>
+                        <label class="flex items-center gap-3 cursor-pointer hover:bg-white p-2 rounded transition">
+                            <input type="checkbox" class="permission-checkbox w-5 h-5 text-indigo-600 rounded" data-permission="notifications" checked>
+                            <span class="text-gray-700">Receber Notificações</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="bg-gray-50 px-6 py-4 flex items-center justify-between border-t">
+            <button onclick="selectAllPermissions()" class="text-indigo-600 hover:text-indigo-700 font-medium text-sm">
+                <i class="fas fa-check-double mr-1"></i>Selecionar Todas
+            </button>
+            <div class="flex gap-3">
+                <button onclick="closePermissionsModal()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition font-medium">
+                    Cancelar
+                </button>
+                <button onclick="savePermissions()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition font-medium">
+                    <i class="fas fa-save mr-2"></i>Salvar Permissões
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Funções do Modal de Permissões
+function editClientPermissions(userId) {
+    // Buscar dados do usuário
+    fetch(`api_users.php?action=list`)
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success) throw new Error(data.message);
+            
+            const user = data.users.find(u => u.id == userId);
+            if (!user) throw new Error('Usuário não encontrado');
+            
+            // Preencher modal
+            document.getElementById('permissionsUserId').value = userId;
+            document.getElementById('permissionsUserName').textContent = user.name;
+            
+            // Buscar permissões atuais do tipo de usuário
+            if (user.user_type_id) {
+                fetch(`api_users.php?action=list_types`)
+                    .then(res => res.json())
+                    .then(typesData => {
+                        if (typesData.success) {
+                            const userType = typesData.types.find(t => t.id == user.user_type_id);
+                            if (userType && userType.permissions_json) {
+                                const permissions = JSON.parse(userType.permissions_json);
+                                loadPermissionsIntoModal(permissions);
+                            }
+                        }
+                    });
+            }
+            
+            // Mostrar modal
+            document.getElementById('permissionsModal').classList.remove('hidden');
+            document.getElementById('permissionsModal').classList.add('flex');
+        })
+        .catch(err => {
+            showNotification('Erro ao carregar usuário: ' + err.message, 'error');
+        });
+}
+
+function loadPermissionsIntoModal(permissions) {
+    document.querySelectorAll('.permission-checkbox').forEach(checkbox => {
+        const permission = checkbox.dataset.permission;
+        checkbox.checked = permissions[permission] === true;
+    });
+}
+
+function closePermissionsModal() {
+    document.getElementById('permissionsModal').classList.add('hidden');
+    document.getElementById('permissionsModal').classList.remove('flex');
+}
+
+function selectAllPermissions() {
+    document.querySelectorAll('.permission-checkbox').forEach(checkbox => {
+        checkbox.checked = true;
+    });
+}
+
+function savePermissions() {
+    const userId = document.getElementById('permissionsUserId').value;
+    
+    // Coletar permissões selecionadas
+    const permissions = {};
+    document.querySelectorAll('.permission-checkbox').forEach(checkbox => {
+        permissions[checkbox.dataset.permission] = checkbox.checked;
+    });
+    
+    // Salvar via API
+    fetch('api_users.php?action=update_permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            user_id: userId,
+            permissions: permissions
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) throw new Error(data.message);
+        
+        showNotification('Permissões atualizadas com sucesso!', 'success');
+        closePermissionsModal();
+        loadUsers(); // Recarregar lista
+    })
+    .catch(err => {
+        showNotification('Erro ao salvar permissões: ' + err.message, 'error');
+    });
+}
+</script>
