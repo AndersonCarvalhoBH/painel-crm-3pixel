@@ -152,91 +152,38 @@ function processarPagamentoConfirmado($pdo, $data) {
         logWebhook('ERRO: ID do pagamento não encontrado', $data);
         return ['success' => false, 'message' => 'ID do pagamento não encontrado'];
     }
-    
+
     // Buscar cliente pelo asaas_customer_id
+    $client = null;
     if ($customerId) {
         $stmt = $pdo->prepare("SELECT id, user_id, name, email FROM clients WHERE asaas_customer_id = ? OR asaas_id = ?");
         $stmt->execute([$customerId, $customerId]);
         $client = $stmt->fetch();
-        
-        if ($client) {
-            try {
-                // Usar BillingManager para reativar projetos
-                $billingManager = new BillingManager($pdo, $apiKey, $envType);
-                
-                // Configurar WHM Service para reativação no servidor
-                try {
-                    $stmt = $pdo->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('whm_host', 'whm_username', 'whm_api_token')");
-                    $whmSettings = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-                    
-                    if (!empty($whmSettings['whm_host']) && !empty($whmSettings['whm_username']) && !empty($whmSettings['whm_api_token'])) {
-                        require_once __DIR__ . '/classes/WhmService.php';
-                        $whmService = new WhmService(
-                            $whmSettings['whm_host'],
-                            $whmSettings['whm_username'],
-                            $whmSettings['whm_api_token']
-                        );
-                        $billingManager->setWhmService($whmService);
-                    }
-                } catch (Exception $e) { /* Ignore config error */ }
-
-                $billingManager->reactivateClientProjects($client['id']);
-                $billingManager->syncSubscriptionDates($client['id']);
-    
-                // Enviar Notificação (Apenas interna)
-                if ($client['user_id']) {
-                    sendNotification(
-                        $client['user_id'],
-                        'Pagamento Confirmado',
-                        "Recebemos seu pagamento de R$ " . number_format($value, 2, ',', '.') . ". Muito obrigado!",
-                        'success'
-                    );
-                }
-
-                // Tentar Automação (Gatinho)
-                $context = [
-                    'client' => $client,
-                    'payment' => ['id' => $paymentId, 'value' => $value],
-                    'value' => number_format($value, 2, ',', '.'),
-                    'email' => $client['email']
-                ];
-                
-                // Tenta disparar automação configurada
-                $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('PAYMENT_CONFIRMED', $context) : false;
-                
-                // Se não houve automação, enviar email padrão (Hardcoded)
-                if (!$automationTriggered && !empty($client['email'])) {
-                    try {
-                        require_once __DIR__ . '/classes/MailSender.php';
-                        $mailer = new MailSender();
-                        $mailer->send([
-                            'to' => [$client['email']],
-                            'subject' => 'Pagamento Confirmado - 3 Pixel Design',
-                            'html' => "<h3>Pagamento Confirmado</h3><p>Olá {$client['name']},</p><p>Recebemos o pagamento de R$ " . number_format($value, 2, ',', '.') . " referente à sua assinatura/fatura.</p><p>Muito obrigado!</p>",
-                            'text' => "Olá {$client['name']}, recebemos o pagamento de R$ " . number_format($value, 2, ',', '.') . "."
-                        ]);
-                    } catch (Exception $e) { error_log("Erro ao enviar email pagamento: " . $e->getMessage()); }
-                }
-                
-                logWebhook('Cliente reativado', ['client_id' => $client['id'], 'customer_id' => $customerId]);
-            } catch (Exception $e) {
-                logWebhook('ERRO ao reativar cliente', $e->getMessage());
-                // Não falhar o webhook por erro na reativação/notificação
-            }
-        } else {
+        if (!$client) {
             logWebhook('AVISO: Cliente não encontrado para customer_id', $customerId);
         }
     }
-    
+
+    // Notificações e registro do pagamento vêm ANTES de qualquer chamada de risco (WHM/Asaas/automação/e-mail).
+    // Um erro fatal nessas integrações não pode mais impedir o admin/cliente de serem avisados.
+    if ($client && $client['user_id']) {
+        sendNotification(
+            $client['user_id'],
+            'Pagamento Confirmado',
+            "Recebemos seu pagamento de R$ " . number_format($value, 2, ',', '.') . ". Muito obrigado!",
+            'success'
+        );
+    }
+
     // Atualizar a tabela payments real, não apenas os logs
     try {
         $stmtPayment = $pdo->prepare("UPDATE payments SET status = ?, updated_at = NOW() WHERE asaas_id = ?");
         $stmtPayment->execute([$status, $paymentId]);
-    } catch(Exception $e) {}
-    
+    } catch (Throwable $e) {}
+
     // Registrar log de pagamento
     registrarLogPagamento($pdo, $paymentId, $customerId, $value, $status, 'Pagamento confirmado via webhook');
-    
+
     // Notificar Admins
     try {
         $admins = $pdo->query("SELECT id FROM users WHERE role = 'admin' AND status = 'active'")->fetchAll(PDO::FETCH_COLUMN);
@@ -248,8 +195,67 @@ function processarPagamentoConfirmado($pdo, $data) {
                 'success'
             );
         }
-    } catch (Exception $e) { /* ignore */ }
-    
+    } catch (Throwable $e) {
+        logWebhook('ERRO ao notificar admins', $e->getMessage());
+    }
+
+    // Reativação de projetos, sincronização de datas, automação e e-mail — riscos isolados aqui,
+    // não afetam mais as notificações/registro de pagamento acima.
+    if ($client) {
+        try {
+            $billingManager = new BillingManager($pdo, $apiKey, $envType);
+
+            // Configurar WHM Service para reativação no servidor
+            try {
+                $stmt = $pdo->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('whm_host', 'whm_username', 'whm_api_token')");
+                $whmSettings = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+
+                if (!empty($whmSettings['whm_host']) && !empty($whmSettings['whm_username']) && !empty($whmSettings['whm_api_token'])) {
+                    require_once __DIR__ . '/classes/WhmService.php';
+                    $whmService = new WhmService(
+                        $whmSettings['whm_host'],
+                        $whmSettings['whm_username'],
+                        $whmSettings['whm_api_token']
+                    );
+                    $billingManager->setWhmService($whmService);
+                }
+            } catch (Throwable $e) { /* Ignore config error */ }
+
+            $billingManager->reactivateClientProjects($client['id']);
+            $billingManager->syncSubscriptionDates($client['id']);
+
+            // Tentar Automação (Gatinho)
+            $context = [
+                'client' => $client,
+                'payment' => ['id' => $paymentId, 'value' => $value],
+                'value' => number_format($value, 2, ',', '.'),
+                'email' => $client['email']
+            ];
+
+            // Tenta disparar automação configurada
+            $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('PAYMENT_CONFIRMED', $context) : false;
+
+            // Se não houve automação, enviar email padrão (Hardcoded)
+            if (!$automationTriggered && !empty($client['email'])) {
+                try {
+                    require_once __DIR__ . '/classes/MailSender.php';
+                    $mailer = new MailSender();
+                    $mailer->send([
+                        'to' => [$client['email']],
+                        'subject' => 'Pagamento Confirmado - 3 Pixel Design',
+                        'html' => "<h3>Pagamento Confirmado</h3><p>Olá {$client['name']},</p><p>Recebemos o pagamento de R$ " . number_format($value, 2, ',', '.') . " referente à sua assinatura/fatura.</p><p>Muito obrigado!</p>",
+                        'text' => "Olá {$client['name']}, recebemos o pagamento de R$ " . number_format($value, 2, ',', '.') . "."
+                    ]);
+                } catch (Throwable $e) { error_log("Erro ao enviar email pagamento: " . $e->getMessage()); }
+            }
+
+            logWebhook('Cliente reativado', ['client_id' => $client['id'], 'customer_id' => $customerId]);
+        } catch (Throwable $e) {
+            logWebhook('ERRO ao reativar cliente', $e->getMessage());
+            // Não falhar o webhook por erro na reativação — notificações já foram enviadas acima
+        }
+    }
+
     return ['success' => true, 'message' => 'Pagamento confirmado e projetos reativados'];
 }
 
