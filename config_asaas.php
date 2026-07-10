@@ -11,36 +11,51 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
 $envFile = __DIR__ . '/.env';
 $message = '';
 
-// Salvar API Key
+// Salvar API Key e Token do Webhook
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $apiKey = trim($_POST['api_key'] ?? '');
-    
+    $webhookToken = trim($_POST['webhook_token'] ?? '');
+
+    $envContent = file_exists($envFile) ? file_get_contents($envFile) : '';
+
     if (!empty($apiKey)) {
-        // Ler o arquivo .env
-        $envContent = file_exists($envFile) ? file_get_contents($envFile) : '';
-        
         // Atualizar ou adicionar a API Key
         if (strpos($envContent, 'ASAAS_API_KEY=') !== false) {
             $envContent = preg_replace('/ASAAS_API_KEY=.*/', 'ASAAS_API_KEY=' . $apiKey, $envContent);
         } else {
             $envContent .= "\nASAAS_API_KEY=" . $apiKey;
         }
-        
+    }
+
+    if (!empty($webhookToken)) {
+        if (strpos($envContent, 'ASAAS_WEBHOOK_TOKEN=') !== false) {
+            $envContent = preg_replace('/ASAAS_WEBHOOK_TOKEN=.*/', 'ASAAS_WEBHOOK_TOKEN=' . $webhookToken, $envContent);
+        } else {
+            $envContent .= "\nASAAS_WEBHOOK_TOKEN=" . $webhookToken;
+        }
+    }
+
+    if (!empty($apiKey) || !empty($webhookToken)) {
         file_put_contents($envFile, $envContent);
         $message = '<div class="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg mb-4">
-            <i class="fas fa-check-circle mr-2"></i>API Key salva com sucesso!
+            <i class="fas fa-check-circle mr-2"></i>Configuração salva com sucesso!
         </div>';
     }
 }
 
-// Ler API Key atual
+// Ler valores atuais
 $currentApiKey = '';
+$currentWebhookToken = '';
 if (file_exists($envFile)) {
     $envContent = file_get_contents($envFile);
     if (preg_match('/ASAAS_API_KEY=(.*)/', $envContent, $matches)) {
         $currentApiKey = trim($matches[1]);
     }
+    if (preg_match('/ASAAS_WEBHOOK_TOKEN=(.*)/', $envContent, $matches)) {
+        $currentWebhookToken = trim($matches[1]);
+    }
 }
+$webhookUrl = rtrim($_SERVER['REQUEST_SCHEME'] ?? 'https', '/') . '://' . ($_SERVER['HTTP_HOST'] ?? '') . '/webhook_asaas.php';
 
 ?>
 <?php
@@ -96,6 +111,31 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         <li>Copie sua API Key (Production ou Sandbox)</li>
                         <li>Cole no campo acima e salve</li>
                     </ol>
+                </div>
+
+                <div class="border-t border-gray-200 pt-6">
+                    <label for="webhook_token" class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-shield-alt mr-2"></i>Token de Autenticação do Webhook
+                    </label>
+                    <input
+                        type="text"
+                        id="webhook_token"
+                        name="webhook_token"
+                        value="<?= htmlspecialchars($currentWebhookToken) ?>"
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        placeholder="Cole aqui o mesmo token configurado no webhook do Asaas"
+                    >
+                    <p class="text-sm text-gray-500 mt-2">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        Esse token precisa ser o <strong>mesmo</strong> cadastrado no Asaas (Configurações → Integrações → Webhooks → Token de autenticação). Ele é enviado pelo Asaas no header <code>asaas-access-token</code> e é conferido pelo <code>webhook_asaas.php</code> antes de processar qualquer evento.
+                    </p>
+                </div>
+
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                    <h3 class="font-semibold text-gray-800 mb-2 text-sm">
+                        <i class="fas fa-link mr-2"></i>URL do Webhook (cole no painel do Asaas)
+                    </h3>
+                    <code class="block bg-white border border-gray-200 rounded px-3 py-2 text-sm text-gray-700 break-all"><?= htmlspecialchars($webhookUrl) ?></code>
                 </div>
 
                 <div class="flex space-x-4">

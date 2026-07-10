@@ -8,15 +8,19 @@
 // Configurações
 header('Content-Type: application/json; charset=utf-8');
 
-// Ler API Key do .env
+// Ler API Key e Token de Autenticação do Webhook do .env
 $envFile = __DIR__ . '/.env';
 $apiKey = '';
+$webhookToken = '';
+$envType = 'production';
 if (file_exists($envFile)) {
     $envContent = file_get_contents($envFile);
     if (preg_match('/ASAAS_API_KEY=(.*)/', $envContent, $matches)) {
         $apiKey = trim($matches[1]);
     }
-    $envType = 'production';
+    if (preg_match('/ASAAS_WEBHOOK_TOKEN=(.*)/', $envContent, $matches)) {
+        $webhookToken = trim($matches[1]);
+    }
     if (preg_match('/ASAAS_ENV=(.*)/', $envContent, $matches)) {
         $envType = trim($matches[1]);
     }
@@ -29,9 +33,19 @@ require_once __DIR__ . '/helpers/notification_helper.php';
 require_once __DIR__ . '/helpers/automation_helper.php';
 require_once __DIR__ . '/classes/Logger.php';
 
-// NOTA: O Asaas não envia token de autenticação no webhook
-// A validação é feita pela URL única configurada no painel do Asaas
-// Se quiser adicionar segurança extra, configure um token personalizado no Asaas
+// Validar token de autenticação do webhook (configurado em Configurações > Integrações > Asaas).
+// O Asaas envia esse token no header "asaas-access-token" quando configurado no painel dele.
+// Se nenhum token estiver configurado ainda, aceita a requisição (compatibilidade), mas registra o aviso.
+if (!empty($webhookToken)) {
+    $receivedToken = $_SERVER['HTTP_ASAAS_ACCESS_TOKEN'] ?? '';
+    if (!hash_equals($webhookToken, $receivedToken)) {
+        http_response_code(401);
+        logWebhook('ERRO: Token de autenticação do webhook inválido ou ausente', null);
+        exit(json_encode(['error' => 'Invalid webhook token']));
+    }
+} else {
+    logWebhook('AVISO: Nenhum ASAAS_WEBHOOK_TOKEN configurado — webhook aceitando requisições sem autenticação', null);
+}
 
 // Ler dados do webhook
 $payload = file_get_contents('php://input');

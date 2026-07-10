@@ -80,6 +80,7 @@ return [
         'api_key' => envValue('ASAAS_API_KEY'),
         'env' => envValue('ASAAS_ENV', 'production'),
         'base_url' => envValue('ASAAS_BASE_URL', 'https://www.asaas.com/api/v3'),
+        'webhook_token' => envValue('ASAAS_WEBHOOK_TOKEN', ''),
     ],
     'app' => [
         'url' => envValue('APP_URL'),
