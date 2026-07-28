@@ -798,12 +798,12 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                 </div>
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
-                                    <input type="text" name="name" value="<?= htmlspecialchars($client['name']) ?>" required
+                                    <input type="text" name="name" id="client_name" value="<?= htmlspecialchars($client['name']) ?>" required
                                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                                 </div>
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700 mb-1">E-mail *</label>
-                                    <input type="email" name="email" value="<?= htmlspecialchars($client['email']) ?>" required
+                                    <input type="email" name="email" id="client_email" value="<?= htmlspecialchars($client['email']) ?>" required
                                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                                 </div>
                                 <div>
@@ -3655,6 +3655,14 @@ function loadWhmPackages() {
             };
             $('#cpf_cnpj').mask(cpfCnpjMaskBehavior, cpfCnpjMaskOptions);
 
+            // Busca automática de dados quando for CNPJ
+            $('#cpf_cnpj').on('blur', function() {
+                let value = $(this).val().replace(/\D/g, '');
+                if (value.length === 14) {
+                    buscarCNPJ(value);
+                }
+            });
+
             // Máscara de telefone
             $('#phone').mask('(00) 0000-0000');
             $('#mobile_phone').mask('(00) 00000-0000');
@@ -3799,6 +3807,34 @@ function loadWhmPackages() {
                 },
                 error: function() {
                     alert('Erro ao buscar CEP');
+                }
+            });
+        }
+
+        // Buscar dados do CNPJ e completar os campos automaticamente
+        function buscarCNPJ(cnpj) {
+            $.ajax({
+                url: `https://brasilapi.com.br/api/cnpj/v1/${cnpj}`,
+                type: 'GET',
+                success: function(data) {
+                    $('#client_name').val(data.nome_fantasia || data.razao_social || $('#client_name').val());
+
+                    if (!$('#client_email').val() && data.email) {
+                        $('#client_email').val(data.email);
+                    }
+
+                    if (data.cep) {
+                        $('#postal_code').val(String(data.cep).replace(/(\d{5})(\d{3})/, '$1-$2'));
+                    }
+                    $('#address').val(data.logradouro || '');
+                    $('#address_number').val(data.numero || '');
+                    $('#complement').val(data.complemento || '');
+                    $('#neighborhood').val(data.bairro || '');
+                    $('#city').val(data.municipio || '');
+                    $('#state').val(data.uf || '');
+                },
+                error: function() {
+                    alert('CNPJ não encontrado na Receita Federal');
                 }
             });
         }
