@@ -3636,19 +3636,24 @@ function loadWhmPackages() {
         // Máscaras e validações
         $(document).ready(function() {
             // Máscara de CPF/CNPJ dinâmica
-            $('#cpf_cnpj').on('input', function() {
-                let value = $(this).val().replace(/\D/g, '');
-                
-                if (value.length <= 11) {
-                    $(this).mask('000.000.000-00', {reverse: true});
-                    $('#cpfCnpjType').text('(CPF - Pessoa Física)');
-                    validateCPF(value);
-                } else {
-                    $(this).mask('00.000.000/0000-00', {reverse: true});
-                    $('#cpfCnpjType').text('(CNPJ - Pessoa Jurídica)');
-                    validateCNPJ(value);
+            var cpfCnpjMaskBehavior = function(val) {
+                return val.replace(/\D/g, '').length > 11 ? '00.000.000/0000-00' : '000.000.000-00';
+            };
+            var cpfCnpjMaskOptions = {
+                onKeyPress: function(val, e, field, options) {
+                    field.mask(cpfCnpjMaskBehavior.apply({}, arguments), options);
+
+                    let value = val.replace(/\D/g, '');
+                    if (value.length <= 11) {
+                        $('#cpfCnpjType').text('(CPF - Pessoa Física)');
+                        validateCPF(value);
+                    } else {
+                        $('#cpfCnpjType').text('(CNPJ - Pessoa Jurídica)');
+                        validateCNPJ(value);
+                    }
                 }
-            });
+            };
+            $('#cpf_cnpj').mask(cpfCnpjMaskBehavior, cpfCnpjMaskOptions);
 
             // Máscara de telefone
             $('#phone').mask('(00) 0000-0000');
