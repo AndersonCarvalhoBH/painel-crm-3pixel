@@ -3635,25 +3635,28 @@ function loadWhmPackages() {
 
         // Máscaras e validações
         $(document).ready(function() {
-            // Máscara de CPF/CNPJ dinâmica
-            var cpfCnpjMaskBehavior = function(val) {
-                return val.replace(/\D/g, '').length > 11 ? '00.000.000/0000-00' : '000.000.000-00';
-            };
-            var cpfCnpjMaskOptions = {
-                onKeyPress: function(val, e, field, options) {
-                    field.mask(cpfCnpjMaskBehavior.apply({}, arguments), options);
+            // Máscara de CPF/CNPJ dinâmica (formatação manual — o plugin jQuery Mask
+            // trava o campo no tamanho da máscara de CPF e impede digitar o CNPJ)
+            $('#cpf_cnpj').on('input', function() {
+                let digits = $(this).val().replace(/\D/g, '').slice(0, 14);
+                $(this).val(formatCpfCnpj(digits));
 
-                    let value = val.replace(/\D/g, '');
-                    if (value.length <= 11) {
-                        $('#cpfCnpjType').text('(CPF - Pessoa Física)');
-                        validateCPF(value);
+                if (digits.length <= 11) {
+                    $('#cpfCnpjType').text(digits.length ? '(CPF - Pessoa Física)' : '');
+                    if (digits.length === 11) {
+                        validateCPF(digits);
                     } else {
-                        $('#cpfCnpjType').text('(CNPJ - Pessoa Jurídica)');
-                        validateCNPJ(value);
+                        $('#cpfCnpjError').addClass('hidden');
+                    }
+                } else {
+                    $('#cpfCnpjType').text('(CNPJ - Pessoa Jurídica)');
+                    if (digits.length === 14) {
+                        validateCNPJ(digits);
+                    } else {
+                        $('#cpfCnpjError').addClass('hidden');
                     }
                 }
-            };
-            $('#cpf_cnpj').mask(cpfCnpjMaskBehavior, cpfCnpjMaskOptions);
+            });
 
             // Busca automática de dados quando for CNPJ
             $('#cpf_cnpj').on('blur', function() {
@@ -3681,11 +3684,8 @@ function loadWhmPackages() {
             // Aplicar máscara nos displays existentes
             <?php if (!empty($client['cpf_cnpj'])): ?>
                 let cpfCnpj = '<?= preg_replace('/[^0-9]/', '', $client['cpf_cnpj']) ?>';
-                if (cpfCnpj.length === 11) {
-                    $('#cpf_cnpj').val(cpfCnpj.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4'));
-                } else if (cpfCnpj.length === 14) {
-                    $('#cpf_cnpj').val(cpfCnpj.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5'));
-                }
+                $('#cpf_cnpj').val(formatCpfCnpj(cpfCnpj));
+                $('#cpfCnpjType').text(cpfCnpj.length <= 11 ? '(CPF - Pessoa Física)' : '(CNPJ - Pessoa Jurídica)');
             <?php endif; ?>
 
             <?php if (!empty($client['phone'])): ?>
@@ -3701,6 +3701,35 @@ function loadWhmPackages() {
                 $('#postal_code').val(cep.replace(/(\d{5})(\d{3})/, '$1-$2'));
             <?php endif; ?>
         });
+
+        // Formata CPF (000.000.000-00) ou CNPJ (00.000.000/0000-00) conforme a quantidade de dígitos
+        function formatCpfCnpj(digits) {
+            digits = digits.replace(/\D/g, '').slice(0, 14);
+
+            if (digits.length <= 11) {
+                let p1 = digits.slice(0, 3);
+                let p2 = digits.slice(3, 6);
+                let p3 = digits.slice(6, 9);
+                let p4 = digits.slice(9, 11);
+                let out = p1;
+                if (p2) out += '.' + p2;
+                if (p3) out += '.' + p3;
+                if (p4) out += '-' + p4;
+                return out;
+            }
+
+            let p1 = digits.slice(0, 2);
+            let p2 = digits.slice(2, 5);
+            let p3 = digits.slice(5, 8);
+            let p4 = digits.slice(8, 12);
+            let p5 = digits.slice(12, 14);
+            let out = p1;
+            if (p2) out += '.' + p2;
+            if (p3) out += '.' + p3;
+            if (p4) out += '/' + p4;
+            if (p5) out += '-' + p5;
+            return out;
+        }
 
         // Validar CPF
         function validateCPF(cpf) {
