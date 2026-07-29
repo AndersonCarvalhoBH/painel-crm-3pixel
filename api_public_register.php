@@ -87,7 +87,9 @@ try {
     try {
         $welcomeCtx = [
             'client' => ['id' => $result['client_id'], 'name' => $data['name'], 'email' => $data['email']],
-            'email' => $data['email']
+            'email' => $data['email'],
+            'password' => $result['default_password'] ?? '',
+            'login_url' => rtrim($config['app']['url'] ?? '', '/') . '/login_cliente.php'
         ];
         $welcomeTriggered = function_exists('triggerAutomation') ? triggerAutomation('client.welcome', $welcomeCtx) : false;
         if (!$welcomeTriggered) {
