@@ -56,16 +56,63 @@ if (!function_exists('loadSmtpConfig')) {
             return trim($value);
         };
 
-        $host = $normalize(getenv('SMTP_HOST') ?: '');
-        $port = $normalize(getenv('SMTP_PORT') ?: '');
-        $user = $normalize(getenv('SMTP_USER') ?: '');
-        $pass = $normalize(getenv('SMTP_PASS') ?: '');
-        $secure = strtolower($normalize(getenv('SMTP_SECURE') ?: ''));
-        $fromEmail = $normalize(getenv('SMTP_FROM_EMAIL') ?: '');
-        $fromName = $normalize(getenv('SMTP_FROM_NAME') ?: '');
-        $replyTo = $normalize(getenv('SMTP_REPLY_TO') ?: '');
+        $host = '';
+        $port = '';
+        $user = '';
+        $pass = '';
+        $secure = '';
+        $fromEmail = '';
+        $fromName = '';
+        $replyTo = '';
 
-        // Fallback: read .env directly
+        // 1. Banco de dados (app_settings, salvo pela tela Configurações > E-mail Mkt) —
+        // é a fonte que o admin realmente edita, então tem que vencer o .env.
+        try {
+            require_once __DIR__ . '/database.php';
+            $pdo = Database::getInstance()->getConnection();
+            $stmt = $pdo->query("SELECT setting_key AS `key`, setting_value AS `value` FROM app_settings WHERE setting_key IN (
+                'smtp.host','smtp.port','smtp.user','smtp.pass','smtp.secure','smtp.from_email','smtp.from_name','smtp.reply_to'
+            )");
+            $rows = $stmt->fetchAll();
+            foreach ($rows as $row) {
+                if (!isset($row['key'])) {
+                    continue;
+                }
+                $key = $row['key'];
+                $value = $row['value'] ?? '';
+                if ($key === 'smtp.host' && $value) {
+                    $host = $value;
+                } elseif ($key === 'smtp.port' && $value) {
+                    $port = $value;
+                } elseif ($key === 'smtp.user' && $value) {
+                    $user = $value;
+                } elseif ($key === 'smtp.pass' && $value) {
+                    $pass = smtpDecrypt($value, $secret);
+                } elseif ($key === 'smtp.secure' && $value !== '') {
+                    $secure = $value;
+                } elseif ($key === 'smtp.from_email' && $value) {
+                    $fromEmail = $value;
+                } elseif ($key === 'smtp.from_name' && $value) {
+                    $fromName = $value;
+                } elseif ($key === 'smtp.reply_to' && $value !== '') {
+                    $replyTo = $value;
+                }
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+
+        // 2. Variáveis de ambiente (só preenche o que faltou do banco)
+        if ($host === '') $host = $normalize(getenv('SMTP_HOST') ?: '');
+        if ($port === '') $port = $normalize(getenv('SMTP_PORT') ?: '');
+        if ($user === '') $user = $normalize(getenv('SMTP_USER') ?: '');
+        if ($pass === '') $pass = $normalize(getenv('SMTP_PASS') ?: '');
+        if ($secure === '') $secure = strtolower($normalize(getenv('SMTP_SECURE') ?: ''));
+        if ($fromEmail === '') $fromEmail = $normalize(getenv('SMTP_FROM_EMAIL') ?: '');
+        if ($fromName === '') $fromName = $normalize(getenv('SMTP_FROM_NAME') ?: '');
+        if ($replyTo === '') $replyTo = $normalize(getenv('SMTP_REPLY_TO') ?: '');
+
+        // 3. Fallback: ler .env diretamente
         if ($host === '' || $user === '' || $pass === '') {
             $envFile = __DIR__ . '/../.env';
             if (file_exists($envFile)) {
@@ -110,44 +157,6 @@ if (!function_exists('loadSmtpConfig')) {
                             break;
                     }
                 }
-            }
-        }
-
-        // Fallback: database
-        if ($host === '' || $user === '' || $pass === '') {
-            try {
-                require_once __DIR__ . '/database.php';
-                $pdo = Database::getInstance()->getConnection();
-                $stmt = $pdo->query("SELECT setting_key AS `key`, setting_value AS `value` FROM app_settings WHERE setting_key IN (
-                    'smtp.host','smtp.port','smtp.user','smtp.pass','smtp.secure','smtp.from_email','smtp.from_name','smtp.reply_to'
-                )");
-                $rows = $stmt->fetchAll();
-                foreach ($rows as $row) {
-                    if (!isset($row['key'])) {
-                        continue;
-                    }
-                    $key = $row['key'];
-                    $value = $row['value'] ?? '';
-                    if ($key === 'smtp.host' && $value) {
-                        $host = $value;
-                    } elseif ($key === 'smtp.port' && $value) {
-                        $port = $value;
-                    } elseif ($key === 'smtp.user' && $value) {
-                        $user = $value;
-                    } elseif ($key === 'smtp.pass' && $value) {
-                        $pass = smtpDecrypt($value, $secret);
-                    } elseif ($key === 'smtp.secure' && $value !== '') {
-                        $secure = $value;
-                    } elseif ($key === 'smtp.from_email' && $value) {
-                        $fromEmail = $value;
-                    } elseif ($key === 'smtp.from_name' && $value) {
-                        $fromName = $value;
-                    } elseif ($key === 'smtp.reply_to' && $value !== '') {
-                        $replyTo = $value;
-                    }
-                }
-            } catch (Throwable $e) {
-                // ignore
             }
         }
 
