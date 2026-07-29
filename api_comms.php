@@ -469,7 +469,7 @@ function listLogs() {
         echo json_encode(['success' => true, 'logs' => $rows]);
     } catch (Exception $e) {
         error_log('listLogs error: ' . $e->getMessage());
-        echo json_encode(['success' => true, 'logs' => [], 'error' => $e->getMessage()]);
+        echo json_encode(['success' => false, 'logs' => [], 'message' => $e->getMessage()]);
     }
 }
 
