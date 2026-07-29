@@ -313,6 +313,11 @@ try {
                     <span class="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-md shadow-lg"><?= $badges ?></span>
                 <?php endif; ?>
             </a>
+
+            <a onclick="nav('reunioes')" id="nav-reunioes" class="sidebar-link flex items-center gap-4 px-4 py-3.5 rounded-xl cursor-pointer text-slate-300 hover:bg-slate-800 hover:text-white group relative">
+                <i class="fas fa-video w-6 text-center text-lg"></i>
+                <span class="font-medium sidebar-text">Reuniões</span>
+            </a>
         </nav>
 
         <!-- User Profile Footer (Simplified) -->
@@ -705,6 +710,26 @@ try {
                      <div id="tickets-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"></div>
                 </div>
                  </div>
+            </div>
+
+            <!-- VIEW: REUNIÕES -->
+            <div id="view-reunioes" class="hidden fade-in w-full px-6 lg:px-12 pb-12 mt-8">
+                <div class="bg-slate-900 rounded-3xl p-8 md:p-12 text-white shadow-2xl relative overflow-hidden mb-12">
+                     <div class="relative z-10 flex flex-col md:flex-row justify-between items-end gap-6">
+                         <div>
+                             <h2 class="text-3xl font-extrabold mb-2">Reuniões</h2>
+                             <p class="text-slate-400">Agende uma call com <?= htmlspecialchars($client['manager_name'] ?? 'seu gerente de conta') ?> direto por aqui.</p>
+                         </div>
+                         <button onclick="abrirModalAgendarReuniao()" class="bg-white/20 hover:bg-white/30 text-white px-5 py-2.5 rounded-lg backdrop-blur-sm font-bold transition flex items-center gap-2 text-sm shadow-lg shadow-black/10 border border-white/10 group">
+                             <i class="fas fa-video"></i> Agendar Reunião
+                         </button>
+                     </div>
+                     <div class="absolute top-0 right-0 w-64 h-64 bg-blue-600/20 blur-[100px] rounded-full pointer-events-none"></div>
+                </div>
+
+                <div id="reunioes-list" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <p class="text-slate-400 text-sm col-span-2">Carregando...</p>
+                </div>
             </div>
 
         </div>
@@ -1861,6 +1886,7 @@ try {
                     if(view === 'projects') loadProjects();
                     if(view === 'tickets') loadTickets();
                     if(view === 'invoices') loadInvoices();
+                    if(view === 'reunioes') loadReunioes();
                 } else {
                      screenLog('View não encontrada: view-' + view, 'error');
                 }
@@ -3637,6 +3663,167 @@ try {
         }
 
         // window.onload removido - já inicializado no DOMContentLoaded acima
+    </script>
+
+    <!-- MODAL: Agendar Reunião -->
+    <div id="modalAgendarReuniao" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[70] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between bg-slate-50">
+                <h3 class="font-bold text-slate-900 text-lg"><i class="fas fa-video mr-2 text-blue-600"></i>Agendar Reunião</h3>
+                <button onclick="document.getElementById('modalAgendarReuniao').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div id="reuniaoSemHorarios" class="hidden bg-amber-50 border-l-4 border-amber-400 rounded-r-lg p-4 text-sm text-amber-800"></div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Data</label>
+                    <input type="date" id="reuniaoData" class="w-full px-3 py-2 border border-slate-300 rounded-lg" onchange="carregarHorariosReuniao()">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Horário</label>
+                    <div id="reuniaoHorarios" class="flex flex-wrap gap-2">
+                        <p class="text-sm text-slate-400">Escolha uma data para ver os horários livres.</p>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Assunto (opcional)</label>
+                    <input type="text" id="reuniaoAssunto" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="Ex.: Alinhamento do projeto">
+                </div>
+            </div>
+            <div class="bg-slate-50 px-6 py-4 flex justify-end gap-3">
+                <button onclick="document.getElementById('modalAgendarReuniao').classList.add('hidden')" class="px-4 py-2 text-slate-700 hover:bg-slate-200 rounded-lg text-sm font-medium">Cancelar</button>
+                <button id="btnConfirmarReuniao" onclick="confirmarAgendamentoReuniao()" disabled class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed">Confirmar Agendamento</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let reuniaoHorarioEscolhido = null;
+
+        function loadReunioes() {
+            fetch('api_calendar.php?action=client_list_meetings')
+                .then(r => r.json())
+                .then(res => {
+                    const container = document.getElementById('reunioes-list');
+                    if (!res.success || !res.meetings.length) {
+                        container.innerHTML = '<p class="text-slate-400 text-sm col-span-2">Nenhuma reunião agendada ainda.</p>';
+                        return;
+                    }
+                    container.innerHTML = res.meetings.map(m => {
+                        const inicio = new Date(m.start_time.replace(' ', 'T'));
+                        const passada = inicio < new Date();
+                        const dataFmt = inicio.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+                        const horaFmt = inicio.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                        return `<div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 ${passada ? 'opacity-60' : ''}">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-xs font-bold uppercase tracking-wider ${passada ? 'text-slate-400' : 'text-blue-600'}">${passada ? 'Realizada' : 'Agendada'}</span>
+                                <span class="text-sm font-bold text-slate-700">${dataFmt} · ${horaFmt}</span>
+                            </div>
+                            <h4 class="font-bold text-slate-800 mb-1">${m.title}</h4>
+                            <p class="text-sm text-slate-500 mb-3">Com ${m.manager_name || 'nosso time'}</p>
+                            ${m.meet_link && !passada ? `<a href="${m.meet_link}" target="_blank" class="inline-flex items-center gap-2 text-sm font-bold text-blue-600 hover:text-blue-800"><i class="fas fa-external-link-alt"></i> Entrar na chamada</a>` : ''}
+                        </div>`;
+                    }).join('');
+                })
+                .catch(() => {
+                    document.getElementById('reunioes-list').innerHTML = '<p class="text-red-400 text-sm col-span-2">Não foi possível carregar suas reuniões.</p>';
+                });
+        }
+
+        function abrirModalAgendarReuniao() {
+            reuniaoHorarioEscolhido = null;
+            document.getElementById('reuniaoData').value = '';
+            document.getElementById('reuniaoAssunto').value = '';
+            document.getElementById('reuniaoHorarios').innerHTML = '<p class="text-sm text-slate-400">Escolha uma data para ver os horários livres.</p>';
+            document.getElementById('reuniaoSemHorarios').classList.add('hidden');
+            const btnConfirmar = document.getElementById('btnConfirmarReuniao');
+            btnConfirmar.disabled = true;
+            btnConfirmar.textContent = 'Confirmar Agendamento';
+
+            const dataInput = document.getElementById('reuniaoData');
+            const amanha = new Date();
+            amanha.setDate(amanha.getDate() + 1);
+            dataInput.min = amanha.toISOString().split('T')[0];
+            const limite = new Date();
+            limite.setDate(limite.getDate() + 30);
+            dataInput.max = limite.toISOString().split('T')[0];
+
+            document.getElementById('modalAgendarReuniao').classList.remove('hidden');
+        }
+
+        function carregarHorariosReuniao() {
+            const data = document.getElementById('reuniaoData').value;
+            const container = document.getElementById('reuniaoHorarios');
+            const aviso = document.getElementById('reuniaoSemHorarios');
+            reuniaoHorarioEscolhido = null;
+            document.getElementById('btnConfirmarReuniao').disabled = true;
+            aviso.classList.add('hidden');
+
+            if (!data) return;
+            container.innerHTML = '<p class="text-sm text-slate-400">Carregando horários...</p>';
+
+            fetch('api_calendar.php?action=get_available_slots&date=' + encodeURIComponent(data))
+                .then(r => r.json())
+                .then(res => {
+                    if (!res.success) {
+                        aviso.textContent = res.message || 'Seu gerente ainda não liberou horários. Fale com a gente pelo Suporte.';
+                        aviso.classList.remove('hidden');
+                        container.innerHTML = '';
+                        return;
+                    }
+                    if (!res.slots.length) {
+                        container.innerHTML = '<p class="text-sm text-slate-400">Nenhum horário livre nesse dia. Tente outra data.</p>';
+                        return;
+                    }
+                    container.innerHTML = res.slots.map(s => `
+                        <button type="button" class="slot-btn px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium hover:border-blue-500 hover:text-blue-600 transition"
+                                data-start="${s.start_time}" data-end="${s.end_time}" onclick="selecionarHorarioReuniao(this)">${s.label}</button>
+                    `).join('');
+                })
+                .catch(() => {
+                    aviso.textContent = 'Não foi possível carregar os horários. Tente novamente.';
+                    aviso.classList.remove('hidden');
+                });
+        }
+
+        function selecionarHorarioReuniao(btn) {
+            document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('bg-blue-600', 'text-white', 'border-blue-600'));
+            btn.classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+            reuniaoHorarioEscolhido = { start: btn.dataset.start, end: btn.dataset.end };
+            document.getElementById('btnConfirmarReuniao').disabled = false;
+        }
+
+        function confirmarAgendamentoReuniao() {
+            if (!reuniaoHorarioEscolhido) return;
+            const btn = document.getElementById('btnConfirmarReuniao');
+            btn.disabled = true;
+            btn.textContent = 'Agendando...';
+
+            fetch('api_calendar.php?action=client_schedule_meeting', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    start_time: reuniaoHorarioEscolhido.start,
+                    end_time: reuniaoHorarioEscolhido.end,
+                    title: document.getElementById('reuniaoAssunto').value
+                })
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (res.success) {
+                    document.getElementById('modalAgendarReuniao').classList.add('hidden');
+                    loadReunioes();
+                } else {
+                    alert(res.message || 'Não foi possível agendar. Tente outro horário.');
+                    btn.disabled = false;
+                    btn.textContent = 'Confirmar Agendamento';
+                }
+            })
+            .catch(() => {
+                alert('Erro ao agendar. Tente novamente.');
+                btn.disabled = false;
+                btn.textContent = 'Confirmar Agendamento';
+            });
+        }
     </script>
 </body>
 </html>

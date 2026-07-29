@@ -216,6 +216,12 @@ if (!function_exists('canShowMenu')) {
             <span class="ml-3 font-medium sidebar-text text-red-600">Reuniões</span>
         </a>
 
+        <!-- Minha Agenda (disponibilidade) -->
+        <a href="minha_agenda" class="menu-item flex items-center px-3 py-2.5 rounded-lg group transition-all duration-200 <?= menuClass('minha_agenda', $activeMenu) ?>" title="Minha Agenda">
+            <i class="fas fa-calendar-check fa-fw text-lg w-6 <?= $activeMenu === 'minha_agenda' ? 'text-white' : 'text-gray-400 group-hover:text-blue-600' ?>"></i>
+            <span class="ml-3 font-medium sidebar-text">Minha Agenda</span>
+        </a>
+
         <!-- Usuários -->
         <?php if (canShowMenu('usuarios')): ?>
         <a href="usuarios" class="menu-item flex items-center px-3 py-2.5 rounded-lg group transition-all duration-200 <?= menuClass('usuarios', $activeMenu) ?>" title="Usuários">

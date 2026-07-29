@@ -179,6 +179,35 @@ class GoogleMeetService {
     }
 
     /**
+     * Retorna os intervalos ocupados (busy) do calendário primário no período informado.
+     * @param string $startTime formato aceito por strtotime
+     * @param string $endTime formato aceito por strtotime
+     * @return array lista de ['start' => ISO8601, 'end' => ISO8601]
+     */
+    public function getBusyTimes($startTime, $endTime) {
+        if (!$this->isConnected()) {
+            throw new Exception("Agenda Google não conectada ou token expirado.");
+        }
+
+        $service = new Google\Service\Calendar($this->client);
+        $query = new Google\Service\Calendar\FreeBusyRequest([
+            'timeMin' => date('c', strtotime($startTime)),
+            'timeMax' => date('c', strtotime($endTime)),
+            'items' => [['id' => 'primary']],
+        ]);
+
+        $response = $service->freebusy->query($query);
+        $calendars = $response->getCalendars();
+        $busy = $calendars['primary']->getBusy() ?? [];
+
+        $result = [];
+        foreach ($busy as $period) {
+            $result[] = ['start' => $period->getStart(), 'end' => $period->getEnd()];
+        }
+        return $result;
+    }
+
+    /**
      * Deletes a Google Calendar event.
      * @param string $eventId
      */

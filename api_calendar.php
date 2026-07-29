@@ -42,6 +42,30 @@ switch ($action) {
     case 'delete':
         deleteMeeting();
         break;
+    case 'get_availability_rules':
+        getAvailabilityRules();
+        break;
+    case 'save_availability_rules':
+        saveAvailabilityRules();
+        break;
+    case 'get_availability_blocks':
+        getAvailabilityBlocks();
+        break;
+    case 'save_availability_block':
+        saveAvailabilityBlock();
+        break;
+    case 'delete_availability_block':
+        deleteAvailabilityBlock();
+        break;
+    case 'get_available_slots':
+        getAvailableSlots();
+        break;
+    case 'client_schedule_meeting':
+        clientScheduleMeeting();
+        break;
+    case 'client_list_meetings':
+        clientListMeetings();
+        break;
     default:
         echo json_encode(['success' => false, 'message' => 'Ação não encontrada']);
         break;
@@ -484,5 +508,341 @@ function deleteMeeting() {
         echo json_encode(['success' => true, 'message' => 'Reunião removida com sucesso']);
     } catch (Exception $e) {
         echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    }
+}
+
+// ============================================================
+// DISPONIBILIDADE DE AGENDA ("Minha Agenda") — gerente configura a própria
+// ============================================================
+
+function getAvailabilityRules() {
+    global $pdo;
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        echo json_encode(['success' => false, 'message' => 'Não autorizado']);
+        return;
+    }
+    $stmt = $pdo->prepare("SELECT * FROM manager_availability_rules WHERE user_id = ? ORDER BY day_of_week, start_time");
+    $stmt->execute([$_SESSION['user_id']]);
+    echo json_encode(['success' => true, 'rules' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+}
+
+function saveAvailabilityRules() {
+    global $pdo;
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        echo json_encode(['success' => false, 'message' => 'Não autorizado']);
+        return;
+    }
+    $data = json_decode(file_get_contents('php://input'), true);
+    $rules = $data['rules'] ?? [];
+    $userId = $_SESSION['user_id'];
+
+    try {
+        $pdo->beginTransaction();
+        $pdo->prepare("DELETE FROM manager_availability_rules WHERE user_id = ?")->execute([$userId]);
+
+        $stmt = $pdo->prepare("INSERT INTO manager_availability_rules (user_id, day_of_week, start_time, end_time, slot_duration_minutes, is_active) VALUES (?, ?, ?, ?, ?, 1)");
+        foreach ($rules as $r) {
+            $day = (int)($r['day_of_week'] ?? -1);
+            $start = $r['start_time'] ?? '';
+            $end = $r['end_time'] ?? '';
+            $duration = (int)($r['slot_duration_minutes'] ?? 30);
+            if ($day < 0 || $day > 6 || !$start || !$end) continue;
+            $stmt->execute([$userId, $day, $start, $end, $duration]);
+        }
+        $pdo->commit();
+        echo json_encode(['success' => true]);
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    }
+}
+
+function getAvailabilityBlocks() {
+    global $pdo;
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        echo json_encode(['success' => false, 'message' => 'Não autorizado']);
+        return;
+    }
+    $stmt = $pdo->prepare("SELECT * FROM manager_availability_blocks WHERE user_id = ? AND block_date >= CURDATE() ORDER BY block_date, start_time");
+    $stmt->execute([$_SESSION['user_id']]);
+    echo json_encode(['success' => true, 'blocks' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+}
+
+function saveAvailabilityBlock() {
+    global $pdo;
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        echo json_encode(['success' => false, 'message' => 'Não autorizado']);
+        return;
+    }
+    $data = json_decode(file_get_contents('php://input'), true);
+    $date = $data['block_date'] ?? '';
+    $start = !empty($data['start_time']) ? $data['start_time'] : null;
+    $end = !empty($data['end_time']) ? $data['end_time'] : null;
+    $reason = $data['reason'] ?? null;
+
+    if (!$date) {
+        echo json_encode(['success' => false, 'message' => 'Data é obrigatória']);
+        return;
+    }
+
+    $stmt = $pdo->prepare("INSERT INTO manager_availability_blocks (user_id, block_date, start_time, end_time, reason) VALUES (?, ?, ?, ?, ?)");
+    $stmt->execute([$_SESSION['user_id'], $date, $start, $end, $reason]);
+    echo json_encode(['success' => true, 'id' => $pdo->lastInsertId()]);
+}
+
+function deleteAvailabilityBlock() {
+    global $pdo;
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        echo json_encode(['success' => false, 'message' => 'Não autorizado']);
+        return;
+    }
+    $data = json_decode(file_get_contents('php://input'), true);
+    $id = (int)($data['id'] ?? 0);
+    $stmt = $pdo->prepare("DELETE FROM manager_availability_blocks WHERE id = ? AND user_id = ?");
+    $stmt->execute([$id, $_SESSION['user_id']]);
+    echo json_encode(['success' => true]);
+}
+
+// ============================================================
+// AGENDAMENTO PELO CLIENTE
+// ============================================================
+
+/**
+ * Resolve o gerente de conta responsável por agendar com este cliente,
+ * com o mesmo fallback (Anderson) que dashboard_cliente_enhanced.php já usa
+ * quando o cliente não tem manager_id definido.
+ */
+function resolveClientManagerId($pdo, $clientId) {
+    $stmt = $pdo->prepare("SELECT manager_id FROM clients WHERE id = ?");
+    $stmt->execute([$clientId]);
+    $managerId = $stmt->fetchColumn();
+
+    if (empty($managerId)) {
+        $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
+        $stmt->execute(['andersondesigner@gmail.com']);
+        $managerId = $stmt->fetchColumn();
+    }
+
+    return $managerId ?: null;
+}
+
+/**
+ * Calcula os horários livres de um gerente numa data específica, cruzando:
+ * regras semanais -> bloqueios pontuais -> reuniões já marcadas -> agenda real do Google (se conectada).
+ */
+function computeAvailableSlots($pdo, $managerUserId, $date) {
+    $dayOfWeek = (int)date('w', strtotime($date));
+
+    $stmt = $pdo->prepare("SELECT start_time, end_time, slot_duration_minutes FROM manager_availability_rules WHERE user_id = ? AND day_of_week = ? AND is_active = 1");
+    $stmt->execute([$managerUserId, $dayOfWeek]);
+    $rules = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rules) return [];
+
+    $candidates = [];
+    foreach ($rules as $rule) {
+        $duration = (int)$rule['slot_duration_minutes'] ?: 30;
+        $start = strtotime($date . ' ' . $rule['start_time']);
+        $end = strtotime($date . ' ' . $rule['end_time']);
+        for ($t = $start; $t + $duration * 60 <= $end; $t += $duration * 60) {
+            $candidates[] = ['start' => $t, 'end' => $t + $duration * 60];
+        }
+    }
+    if (!$candidates) return [];
+
+    $minTime = time() + 3600; // antecedência mínima de 1h
+    $candidates = array_values(array_filter($candidates, function ($c) use ($minTime) {
+        return $c['start'] >= $minTime;
+    }));
+
+    $stmt = $pdo->prepare("SELECT start_time, end_time FROM manager_availability_blocks WHERE user_id = ? AND block_date = ?");
+    $stmt->execute([$managerUserId, $date]);
+    $blocks = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($blocks as $block) {
+        if (empty($block['start_time']) && empty($block['end_time'])) {
+            return []; // dia inteiro bloqueado
+        }
+        $blockStart = strtotime($date . ' ' . $block['start_time']);
+        $blockEnd = strtotime($date . ' ' . $block['end_time']);
+        $candidates = array_values(array_filter($candidates, function ($c) use ($blockStart, $blockEnd) {
+            return !($c['start'] < $blockEnd && $c['end'] > $blockStart);
+        }));
+    }
+
+    $dayStart = $date . ' 00:00:00';
+    $dayEnd = $date . ' 23:59:59';
+    $stmt = $pdo->prepare("SELECT start_time, end_time FROM scheduled_meetings WHERE user_id = ? AND status = 'scheduled' AND start_time < ? AND end_time > ?");
+    $stmt->execute([$managerUserId, $dayEnd, $dayStart]);
+    $meetings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($meetings as $m) {
+        $mStart = strtotime($m['start_time']);
+        $mEnd = strtotime($m['end_time']);
+        $candidates = array_values(array_filter($candidates, function ($c) use ($mStart, $mEnd) {
+            return !($c['start'] < $mEnd && $c['end'] > $mStart);
+        }));
+    }
+
+    // Agenda real do Google (se conectada) — falha silenciosa se não estiver
+    try {
+        require_once __DIR__ . '/classes/GoogleMeetService.php';
+        $meetService = new GoogleMeetService($pdo, $managerUserId);
+        if ($meetService->isConnected()) {
+            $busy = $meetService->getBusyTimes($dayStart, $dayEnd);
+            foreach ($busy as $b) {
+                $bStart = strtotime($b['start']);
+                $bEnd = strtotime($b['end']);
+                $candidates = array_values(array_filter($candidates, function ($c) use ($bStart, $bEnd) {
+                    return !($c['start'] < $bEnd && $c['end'] > $bStart);
+                }));
+            }
+        }
+    } catch (Exception $e) {
+        // ignora — usa só o que já foi calculado com os dados internos
+    }
+
+    $result = [];
+    foreach ($candidates as $c) {
+        $result[] = [
+            'start_time' => date('Y-m-d H:i:s', $c['start']),
+            'end_time' => date('Y-m-d H:i:s', $c['end']),
+            'label' => date('H:i', $c['start']) . ' - ' . date('H:i', $c['end']),
+        ];
+    }
+    usort($result, function ($a, $b) { return strcmp($a['start_time'], $b['start_time']); });
+    return $result;
+}
+
+function getAvailableSlots() {
+    global $pdo;
+    $clientId = $_GET['client_id'] ?? null;
+    $date = $_GET['date'] ?? null;
+
+    if (($_SESSION['role'] ?? '') === 'client') {
+        $clientId = $_SESSION['client_id'] ?? null;
+    }
+
+    if (!$clientId || !$date) {
+        echo json_encode(['success' => false, 'message' => 'client_id e date são obrigatórios']);
+        return;
+    }
+
+    $managerId = resolveClientManagerId($pdo, $clientId);
+    if (!$managerId) {
+        echo json_encode(['success' => false, 'message' => 'Nenhum gerente de conta configurado para este cliente']);
+        return;
+    }
+
+    $slots = computeAvailableSlots($pdo, $managerId, $date);
+    echo json_encode(['success' => true, 'slots' => $slots]);
+}
+
+function clientListMeetings() {
+    global $pdo;
+    if (($_SESSION['role'] ?? '') !== 'client') {
+        echo json_encode(['success' => false, 'message' => 'Não autorizado']);
+        return;
+    }
+    $clientId = $_SESSION['client_id'] ?? null;
+    if (!$clientId) {
+        echo json_encode(['success' => true, 'meetings' => []]);
+        return;
+    }
+    $stmt = $pdo->prepare("
+        SELECT sm.*, u.name as manager_name
+        FROM scheduled_meetings sm
+        LEFT JOIN users u ON u.id = sm.user_id
+        WHERE sm.client_id = ?
+        ORDER BY sm.start_time DESC
+    ");
+    $stmt->execute([$clientId]);
+    echo json_encode(['success' => true, 'meetings' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+}
+
+function clientScheduleMeeting() {
+    global $pdo;
+    if (($_SESSION['role'] ?? '') !== 'client') {
+        echo json_encode(['success' => false, 'message' => 'Não autorizado']);
+        return;
+    }
+    $clientId = $_SESSION['client_id'] ?? null;
+    if (!$clientId) {
+        echo json_encode(['success' => false, 'message' => 'Cliente não identificado']);
+        return;
+    }
+
+    $data = json_decode(file_get_contents('php://input'), true);
+    $startTime = $data['start_time'] ?? null;
+    $endTime = $data['end_time'] ?? null;
+    $title = trim($data['title'] ?? '') ?: 'Reunião com cliente';
+    $description = $data['description'] ?? '';
+
+    if (!$startTime || !$endTime) {
+        echo json_encode(['success' => false, 'message' => 'Horário inválido']);
+        return;
+    }
+
+    $managerId = resolveClientManagerId($pdo, $clientId);
+    if (!$managerId) {
+        echo json_encode(['success' => false, 'message' => 'Nenhum gerente de conta configurado para agendar']);
+        return;
+    }
+
+    // Revalida se o horário pedido ainda está livre (evita corrida entre duas abas/pessoas)
+    $date = date('Y-m-d', strtotime($startTime));
+    $normalizedStart = date('Y-m-d H:i:s', strtotime($startTime));
+    $slots = computeAvailableSlots($pdo, $managerId, $date);
+    $stillAvailable = false;
+    foreach ($slots as $s) {
+        if ($s['start_time'] === $normalizedStart) { $stillAvailable = true; break; }
+    }
+    if (!$stillAvailable) {
+        echo json_encode(['success' => false, 'message' => 'Esse horário não está mais disponível. Escolha outro.']);
+        return;
+    }
+
+    try {
+        $meetService = new GoogleMeetService($pdo, $managerId);
+        if (!$meetService->isConnected()) {
+            echo json_encode(['success' => false, 'message' => 'Seu gerente de conta ainda não conectou a agenda do Google. Entre em contato pelo chamado.']);
+            return;
+        }
+
+        $stmt = $pdo->prepare("SELECT name, email FROM clients WHERE id = ?");
+        $stmt->execute([$clientId]);
+        $client = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        $googleEvent = $meetService->createMeeting([
+            'title' => $title,
+            'description' => $description,
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'email' => $client['email'] ?? '',
+        ]);
+
+        $stmt = $pdo->prepare("
+            INSERT INTO scheduled_meetings (user_id, lead_id, client_id, title, description, start_time, end_time, meet_link, google_event_id)
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->execute([
+            $managerId, $clientId, $title, $description, $startTime, $endTime,
+            $googleEvent['meet_link'], $googleEvent['event_id'],
+        ]);
+
+        try {
+            require_once __DIR__ . '/classes/EmailEventDispatcher.php';
+            $dispatcher = new EmailEventDispatcher($pdo);
+            $dispatcher->dispatch('MEETING_SCHEDULED', [
+                'client_id' => $clientId,
+                'reuniao' => [
+                    'titulo' => $title,
+                    'descricao' => $description,
+                    'data_hora' => date('d/m/Y H:i', strtotime($startTime)),
+                    'link_meet' => $googleEvent['meet_link'],
+                ],
+            ]);
+        } catch (Exception $eMail) {}
+
+        echo json_encode(['success' => true, 'meet_link' => $googleEvent['meet_link']]);
+    } catch (Exception $e) {
+        echo json_encode(['success' => false, 'message' => 'Erro ao agendar: ' . $e->getMessage()]);
     }
 }
