@@ -59,39 +59,25 @@ class MailSender {
         $mailer = new PHPMailer(true);
         $mailer->CharSet = 'UTF-8';
 
-        // 1. Tentar carregar do banco de dados (Prioridade Máxima)
-        $dbConfig = $this->loadFromDatabase();
-
-        // 2. Usar config passada no construtor ou do banco
-        $host = $this->smtpConfig['host'] ?? $dbConfig['host'] ?? (getenv('SMTP_HOST') ?: '');
-        $port = $this->smtpConfig['port'] ?? $dbConfig['port'] ?? (getenv('SMTP_PORT') ?: '');
-        $user = $this->smtpConfig['user'] ?? $dbConfig['user'] ?? (getenv('SMTP_USER') ?: '');
-        $pass = $this->smtpConfig['pass'] ?? $dbConfig['pass'] ?? (getenv('SMTP_PASS') ?: '');
-        $secure = $this->smtpConfig['secure'] ?? $dbConfig['secure'] ?? (getenv('SMTP_SECURE') ?: '');
-        $fromEmail = $this->smtpConfig['from_email'] ?? $dbConfig['from_email'] ?? (getenv('SMTP_FROM_EMAIL') ?: '');
-        $fromName = $this->smtpConfig['from_name'] ?? $dbConfig['from_name'] ?? (getenv('SMTP_FROM_NAME') ?: '');
-        $replyTo = $this->smtpConfig['reply_to'] ?? $dbConfig['reply_to'] ?? (getenv('SMTP_REPLY_TO') ?: '');
-
-        // 3. Fallback para config/smtp.php se ainda estiver vazio
-        if (empty($host) || empty($user) || empty($pass) || empty($fromEmail)) {
-            if (!function_exists('loadSmtpConfig')) {
-                $smtpConfigFile = __DIR__ . '/../config/smtp.php';
-                if (file_exists($smtpConfigFile)) {
-                    require_once $smtpConfigFile;
-                }
-            }
-            if (function_exists('loadSmtpConfig')) {
-                $cfg = loadSmtpConfig();
-                $host = $host ?: ($cfg['host'] ?? '');
-                $port = $port ?: ($cfg['port'] ?? '');
-                $user = $user ?: ($cfg['user'] ?? '');
-                $pass = $pass ?: ($cfg['pass'] ?? '');
-                $secure = $secure ?: ($cfg['secure'] ?? '');
-                $fromEmail = $fromEmail ?: ($cfg['from_email'] ?? '');
-                $fromName = $fromName ?: ($cfg['from_name'] ?? '');
-                $replyTo = $replyTo ?: ($cfg['reply_to'] ?? '');
+        // 1. Config passada explicitamente no construtor (maior prioridade — uso pontual/teste)
+        // 2. loadSmtpConfig() (config/smtp.php) é a fonte única de verdade: banco de dados
+        //    (app_settings, salvo pela tela de Configurações) > .env > config/smtp.json
+        if (!function_exists('loadSmtpConfig')) {
+            $smtpConfigFile = __DIR__ . '/../config/smtp.php';
+            if (file_exists($smtpConfigFile)) {
+                require_once $smtpConfigFile;
             }
         }
+        $cfg = function_exists('loadSmtpConfig') ? loadSmtpConfig() : [];
+
+        $host = $this->smtpConfig['host'] ?? $cfg['host'] ?? '';
+        $port = $this->smtpConfig['port'] ?? $cfg['port'] ?? '';
+        $user = $this->smtpConfig['user'] ?? $cfg['user'] ?? '';
+        $pass = $this->smtpConfig['pass'] ?? $cfg['pass'] ?? '';
+        $secure = $this->smtpConfig['secure'] ?? $cfg['secure'] ?? '';
+        $fromEmail = $this->smtpConfig['from_email'] ?? $cfg['from_email'] ?? '';
+        $fromName = $this->smtpConfig['from_name'] ?? $cfg['from_name'] ?? '';
+        $replyTo = $this->smtpConfig['reply_to'] ?? $cfg['reply_to'] ?? '';
 
         if (!$host) {
             throw new Exception('SMTP_HOST nao configurado');
@@ -113,28 +99,6 @@ class MailSender {
         }
 
         return $mailer;
-    }
-
-    private function loadFromDatabase() {
-        try {
-            if (!class_exists('Database')) {
-                $dbFile = __DIR__ . '/../config/database.php';
-                if (file_exists($dbFile)) require_once $dbFile;
-            }
-            if (class_exists('Database')) {
-                $pdo = Database::getInstance()->getConnection();
-                $stmt = $pdo->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key LIKE 'smtp.%'");
-                $rows = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-                $config = [];
-                foreach($rows as $k => $v) {
-                    $config[str_replace('smtp.', '', $k)] = $v;
-                }
-                return $config;
-            }
-        } catch (Exception $e) {
-            // Ignore DB errors
-        }
-        return [];
     }
 }
 ?>

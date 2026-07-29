@@ -282,7 +282,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
                     tbody.innerHTML = data.queue.slice(0, 50).map(q => `
                     <tr class="border-b border-gray-50 hover:bg-gray-50">
                         <td class="px-4 py-2">#${q.id}</td>
-                        <td class="px-4 py-2 truncate max-w-xs" title="${q.to_email}">${q.to_email || 'N/A'}</td>
+                        <td class="px-4 py-2 truncate max-w-xs" title="${q.to_emails}">${q.to_emails || 'N/A'}</td>
                         <td class="px-4 py-2"><span class="text-xs px-2 py-1 rounded ${q.status === 'pending' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}">${q.status}</span></td>
                         <td class="px-4 py-2 text-xs text-gray-500">${q.updated_at ? new Date(q.updated_at).toLocaleString('pt-BR') : '-'}</td>
                         <td class="px-4 py-2">

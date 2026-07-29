@@ -367,6 +367,14 @@ function retryQueue() {
     $id = (int)($data['id'] ?? 0);
     try {
         $pdo->prepare("UPDATE email_queue SET status='pending', attempts=0, scheduled_at=NOW(), updated_at=NOW() WHERE id=?")->execute([$id]);
+
+        try {
+            require_once __DIR__ . '/classes/EmailQueueService.php';
+            (new EmailQueueService($pdo))->processQueue(1);
+        } catch (Exception $e) {
+            error_log('retryQueue immediate process error: ' . $e->getMessage());
+        }
+
         echo json_encode(['success' => true]);
     } catch (Exception $e) {
         echo json_encode(['success' => false, 'message' => $e->getMessage()]);

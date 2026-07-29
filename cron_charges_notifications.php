@@ -16,10 +16,10 @@ try {
     $pdo = Database::getInstance()->getConnection();
     
     // Buscar configurações
-    $stmt = $pdo->query("SELECT `key`, `value` FROM app_settings");
+    $stmt = $pdo->query("SELECT setting_key, setting_value FROM app_settings");
     $settings = [];
     while($row = $stmt->fetch(PDO::FETCH_ASSOC)){
-        $settings[$row['key']] = $row['value'];
+        $settings[$row['setting_key']] = $row['setting_value'];
     }
     
     $companyName = $settings['company_name'] ?? '3 Pixel Design';

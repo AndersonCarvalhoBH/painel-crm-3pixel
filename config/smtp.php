@@ -118,7 +118,7 @@ if (!function_exists('loadSmtpConfig')) {
             try {
                 require_once __DIR__ . '/database.php';
                 $pdo = Database::getInstance()->getConnection();
-                $stmt = $pdo->query("SELECT `key`, `value` FROM app_settings WHERE `key` IN (
+                $stmt = $pdo->query("SELECT setting_key AS `key`, setting_value AS `value` FROM app_settings WHERE setting_key IN (
                     'smtp.host','smtp.port','smtp.user','smtp.pass','smtp.secure','smtp.from_email','smtp.from_name','smtp.reply_to'
                 )");
                 $rows = $stmt->fetchAll();

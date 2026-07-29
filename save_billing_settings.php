@@ -32,9 +32,9 @@ if ($graceDays === null || $graceDays < 0) {
 }
 
 try {
-    $pdo->exec("CREATE TABLE IF NOT EXISTS app_settings (\n        `key` VARCHAR(190) PRIMARY KEY,\n        `value` TEXT NULL,\n        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS app_settings (\n        setting_key VARCHAR(191) PRIMARY KEY,\n        category VARCHAR(50) NULL,\n        setting_value TEXT NULL,\n        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-    $stmt = $pdo->prepare("INSERT INTO app_settings (`key`, `value`) VALUES (:k, :v)\n        ON DUPLICATE KEY UPDATE value = VALUES(value)");
+    $stmt = $pdo->prepare("INSERT INTO app_settings (setting_key, category, setting_value) VALUES (:k, 'billing', :v)\n        ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
     $stmt->execute(['k' => 'billing.grace_days_default', 'v' => (string)$graceDays]);
 
     echo json_encode(['success' => true, 'message' => 'Configuracao salva']);
