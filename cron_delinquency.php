@@ -4,6 +4,7 @@
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/whm.php';
 require_once __DIR__ . '/classes/WhmService.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
 
 $now = new DateTime('now');
 $today = $now->format('Y-m-d');
@@ -67,13 +68,16 @@ $whmConfigCache = [];
 
 $sql = "
     SELECT 
-        pb.*, 
+        pb.*,
         p.id as project_id,
         p.client_id,
         p.whm_account_ref AS project_whm_account_ref,
         p.whm_server_id AS project_whm_server_id,
+        p.domain AS project_domain,
         c.service_status,
-        c.delinquency_status
+        c.delinquency_status,
+        c.name AS client_name,
+        c.email AS client_email
     FROM project_billing pb
     INNER JOIN projects p ON p.id = pb.project_id
     INNER JOIN clients c ON c.id = p.client_id
@@ -129,6 +133,14 @@ foreach ($rows as $row) {
             $stmt = $pdo->prepare("UPDATE clients SET service_status = 'SUSPENDED', delinquency_status = 'SUSPENDED', suspension_reason = 'Inadimplencia', suspension_applied_at = NOW() WHERE id = :id");
             $stmt->execute(['id' => $clientId]);
             logBillingEvent($pdo, $clientId, $projectId, 'SUSPEND_SUCCESS', $result);
+
+            if (!empty($row['client_email'])) {
+                triggerAutomation('hosting.suspended', [
+                    'client' => ['id' => $clientId, 'name' => $row['client_name'], 'email' => $row['client_email']],
+                    'hosting' => ['domain' => $row['project_domain'] ?? ''],
+                    'email' => $row['client_email']
+                ]);
+            }
         } else {
             logBillingEvent($pdo, $clientId, $projectId, 'SUSPEND_FAILED', $result);
         }

@@ -88,6 +88,19 @@ class EmailTemplateRenderer {
                 'email' => $context['user']['email'] ?? ''
             ];
         }
+        if (isset($context['hosting'])) {
+            $context['hospedagem'] = [
+                'dominio' => $context['hosting']['domain'] ?? '',
+                'plano' => $context['hosting']['plan'] ?? '',
+                'usuario' => $context['hosting']['username'] ?? ''
+            ];
+        }
+        if (isset($context['subscription'])) {
+            $context['assinatura'] = [
+                'valor' => $context['subscription']['value'] ?? '',
+                'id' => $context['subscription']['id'] ?? ''
+            ];
+        }
 
         return $context;
     }

@@ -442,7 +442,30 @@ function updateTicketField($pdo, $userId, $userRole, $action) {
     
     $stmt = $pdo->prepare("UPDATE support_tickets SET $field = ?, updated_at = NOW() WHERE id = ?");
     $stmt->execute([$value, $ticketId]);
-    
+
+    // Automation Trigger
+    if (function_exists('triggerAutomation') && in_array($field, ['status', 'assigned_to'], true)) {
+        $stmtT = $pdo->prepare("SELECT t.*, c.name as client_name, c.email as client_email FROM support_tickets t LEFT JOIN clients c ON t.client_id = c.id WHERE t.id = ?");
+        $stmtT->execute([$ticketId]);
+        $ticketCtx = $stmtT->fetch(PDO::FETCH_ASSOC);
+
+        if ($ticketCtx) {
+            $context = [
+                'ticket' => $ticketCtx,
+                'client' => ['name' => $ticketCtx['client_name'], 'email' => $ticketCtx['client_email'], 'id' => $ticketCtx['client_id']]
+            ];
+
+            if ($field === 'assigned_to' && $value) {
+                triggerAutomation('ticket.assigned', $context);
+            } elseif ($field === 'status') {
+                triggerAutomation('ticket.status_changed', $context);
+                if ($value === 'closed') {
+                    triggerAutomation('ticket.closed', $context);
+                }
+            }
+        }
+    }
+
     echo json_encode(['success' => true]);
 }
 

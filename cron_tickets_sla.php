@@ -3,6 +3,7 @@
 // Run this hourly via Cron Job
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/helpers/notification_helper.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
 require_once __DIR__ . '/classes/Logger.php';
 
 header('Content-Type: application/json');
@@ -26,11 +27,11 @@ try {
 
     // Find tickets waiting for client > 48h
     // Assuming status might be 'waiting_client' OR inferring from last_reply_by
-    $sql = "SELECT t.*, u.id as client_user_id 
+    $sql = "SELECT t.*, u.id as client_user_id, c.id as client_id_ctx, c.name as client_name, c.email as client_email
             FROM support_tickets t
             LEFT JOIN clients c ON t.client_id = c.id
             LEFT JOIN users u ON c.user_id = u.id
-            WHERE t.status NOT IN ('closed', 'resolved') 
+            WHERE t.status NOT IN ('closed', 'resolved')
             AND t.last_reply_at < ?
             AND t.last_reply_by IN ($adminIds)";
             
@@ -64,6 +65,14 @@ try {
         }
         
         $logger->log('info', 'TICKET_AUTOCLOSE', "Ticket #{$ticket['id']} closed automatically.");
+
+        if (function_exists('triggerAutomation')) {
+            triggerAutomation('ticket.closed', [
+                'ticket' => $ticket,
+                'client' => ['id' => $ticket['client_id_ctx'], 'name' => $ticket['client_name'], 'email' => $ticket['client_email']]
+            ]);
+        }
+
         $closedCount++;
     }
 

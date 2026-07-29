@@ -16,6 +16,7 @@ require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/classes/BillingManager.php';
 require_once __DIR__ . '/classes/MailSender.php';
 require_once __DIR__ . '/helpers/notification_helper.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
 require_once __DIR__ . '/classes/Logger.php';
 
 $logFile = __DIR__ . '/logs/cron_suspension.log';
@@ -122,8 +123,12 @@ try {
                         );
                     }
 
-                    // Enviar Email
-                    if (!empty($client['email'])) {
+                    // Tenta disparar automação configurada; se não houver, envia email padrão (hardcoded)
+                    $automationTriggered = function_exists('triggerAutomation')
+                        ? triggerAutomation('hosting.suspended', ['client' => $client, 'email' => $client['email']])
+                        : false;
+
+                    if (!$automationTriggered && !empty($client['email'])) {
                         try {
                             $mailer = new MailSender();
                             $mailer->send([
@@ -132,8 +137,8 @@ try {
                                 'html' => "<h3>Serviços Suspensos</h3><p>Olá {$client['name']},</p><p>Devido à pendência financeira da fatura com vencimento em <strong>{$dueDate}</strong>, seus serviços foram temporariamente suspensos.</p><p>Para reativar imediatamente, efetue o pagamento da fatura em aberto.</p>",
                                 'text' => "Olá {$client['name']}, seus serviços foram suspensos devido à fatura vencida em {$dueDate}. Regularize para reativação."
                             ]);
-                        } catch (Exception $e) { 
-                            logCron("Erro ao enviar email suspensão: " . $e->getMessage()); 
+                        } catch (Exception $e) {
+                            logCron("Erro ao enviar email suspensão: " . $e->getMessage());
                         }
                     }
                     

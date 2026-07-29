@@ -8,6 +8,7 @@ ini_set('default_charset', 'UTF-8');
  */
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
 
 echo "🔔 CRON - NOTIFICAÇÕES DE COBRANÇAS\n";
 echo str_repeat('=', 60) . "\n\n";
@@ -67,8 +68,21 @@ try {
         // Atualizar status para overdue
         $stmtUpdate = $pdo->prepare("UPDATE one_time_charges SET status = 'overdue' WHERE id = ?");
         $stmtUpdate->execute([$charge['id']]);
-        
+
         sendOverdueEmail($charge, $companyName, $companyEmail);
+
+        if (function_exists('triggerAutomation') && !empty($charge['customer_email'])) {
+            triggerAutomation('invoice.overdue', [
+                'client' => ['id' => $charge['client_id'], 'name' => $charge['customer_name'], 'email' => $charge['customer_email']],
+                'invoice' => [
+                    'amount' => number_format($charge['total_amount'], 2, ',', '.'),
+                    'due_date' => date('d/m/Y', strtotime($charge['due_date'])),
+                    'description' => $charge['description'],
+                    'url' => $charge['asaas_invoice_url'] ?? ''
+                ],
+                'email' => $charge['customer_email']
+            ]);
+        }
     }
     
     echo "\n" . str_repeat('=', 60) . "\n";

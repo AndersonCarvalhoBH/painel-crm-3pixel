@@ -12,6 +12,21 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/classes/WhmService.php';
 require_once __DIR__ . '/classes/Logger.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
+
+function notifyProjectStarted(PDO $pdo, $projectId) {
+    if (!$projectId || !function_exists('triggerAutomation')) return;
+    $stmt = $pdo->prepare("SELECT p.id, p.name, p.status, c.id as client_id, c.name as client_name, c.email as client_email FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?");
+    $stmt->execute([$projectId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row || empty($row['client_email'])) return;
+
+    triggerAutomation('project.started', [
+        'project' => ['id' => $row['id'], 'name' => $row['name'], 'status' => $row['status']],
+        'client' => ['id' => $row['client_id'], 'name' => $row['client_name'], 'email' => $row['client_email']],
+        'email' => $row['client_email']
+    ]);
+}
 
 session_start();
 
@@ -308,12 +323,19 @@ try {
             if (!$id) throw new Exception('ID do projeto obrigatorio');
             if ($_SESSION['role'] !== 'admin') throw new Exception('Apenas admin pode editar');
 
+            $wasCompleted = false;
+            if (array_key_exists('lifecycle_status', $input)) {
+                $wasCompleted = $pdo->prepare("SELECT lifecycle_status FROM projects WHERE id = ?");
+                $wasCompleted->execute([$id]);
+                $wasCompleted = $wasCompleted->fetchColumn() === 'COMPLETED';
+            }
+
             $fields = [
                 'name', 'status', 'lifecycle_status', 'start_date', 'due_date',
                 'domain', 'main_url', 'repository_url', 'maintenance_plan_type',
                 'sla_priority', 'description', 'whm_account_ref', 'whm_server_id', 'whm_plan'
             ];
-            
+
             $set = [];
             $params = [];
             foreach ($fields as $field) {
@@ -335,6 +357,21 @@ try {
                     if ($uid) $stmtM->execute([$id, $uid]);
                 }
             }
+
+            // Dispara project.completed só na transição para COMPLETED, não em toda gravação subsequente
+            if (!$wasCompleted && ($input['lifecycle_status'] ?? null) === 'COMPLETED' && function_exists('triggerAutomation')) {
+                $stmtP = $pdo->prepare("SELECT p.id, p.name, p.status, c.id as client_id, c.name as client_name, c.email as client_email FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?");
+                $stmtP->execute([$id]);
+                $projRow = $stmtP->fetch(PDO::FETCH_ASSOC);
+                if ($projRow && !empty($projRow['client_email'])) {
+                    triggerAutomation('project.completed', [
+                        'project' => ['id' => $projRow['id'], 'name' => $projRow['name'], 'status' => $projRow['status']],
+                        'client' => ['id' => $projRow['client_id'], 'name' => $projRow['client_name'], 'email' => $projRow['client_email']],
+                        'email' => $projRow['client_email']
+                    ]);
+                }
+            }
+
             $logger->info('project', "Projeto #$id atualizado", $input);
             echo json_encode(['success' => true]);
             break;
@@ -482,6 +519,9 @@ try {
             if ($billingManager) {
                 $result = $billingManager->addProject($input['client_id'], $input, $_SESSION['user_id']);
                 $logger->info('project', "Projeto #" . ($result['project_id']??'?') . " criado via BillingManager", $input);
+                if (!empty($result['success'])) {
+                    notifyProjectStarted($pdo, $result['project_id'] ?? null);
+                }
                 echo json_encode($result);
             } else {
                 $pdo->beginTransaction();
@@ -529,6 +569,7 @@ try {
 
                     $pdo->commit();
                     $logger->info('project', "Projeto #$projectId criado (sem sync asaas)", $input);
+                    notifyProjectStarted($pdo, $projectId);
                     echo json_encode(['success' => true, 'id' => $projectId]);
                 } catch (Exception $e) {
                     $pdo->rollBack();

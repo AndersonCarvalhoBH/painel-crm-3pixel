@@ -539,7 +539,21 @@ function createCharge($pdo, $userId) {
         }
         
         $pdo->commit();
-        
+
+        if (!empty($customerEmail) && function_exists('triggerAutomation')) {
+            require_once __DIR__ . '/helpers/automation_helper.php';
+            triggerAutomation('invoice.created', [
+                'client' => ['id' => $clientId, 'name' => $customerName, 'email' => $customerEmail],
+                'invoice' => [
+                    'amount' => number_format($totalAmount, 2, ',', '.'),
+                    'due_date' => date('d/m/Y', strtotime($dueDate)),
+                    'description' => $description,
+                    'url' => $asaasPayment['invoiceUrl'] ?? ''
+                ],
+                'email' => $customerEmail
+            ]);
+        }
+
         echo json_encode([
             'success' => true,
             'message' => 'Cobrança criada com sucesso no Asaas',
@@ -549,7 +563,7 @@ function createCharge($pdo, $userId) {
             'bankslip_url' => $asaasPayment['bankSlipUrl'] ?? null,
             'pix_qrcode' => $asaasPayment['encodedImage'] ?? null
         ]);
-        
+
     } catch (Exception $e) {
         $pdo->rollBack();
         throw $e;

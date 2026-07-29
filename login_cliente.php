@@ -5,6 +5,59 @@ session_start();
 
 require_once __DIR__ . '/config/database.php';
 
+/**
+ * Dispara client.login_new na primeira vez que um dispositivo (cookie de longa duração,
+ * não IP) é visto para este usuário. Cria a tabela na primeira execução se necessário.
+ */
+function checkAndNotifyNewDevice(PDO $pdo, array $user) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS client_known_devices (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        device_token CHAR(64) NOT NULL,
+        first_seen_at DATETIME NOT NULL,
+        last_seen_at DATETIME NOT NULL,
+        UNIQUE KEY uniq_user_device (user_id, device_token),
+        INDEX idx_user (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $cookieName = 'cdid';
+    $token = $_COOKIE[$cookieName] ?? '';
+
+    if ($token) {
+        $stmt = $pdo->prepare("SELECT id FROM client_known_devices WHERE user_id = ? AND device_token = ?");
+        $stmt->execute([$user['id'], $token]);
+        if ($stmt->fetchColumn()) {
+            $pdo->prepare("UPDATE client_known_devices SET last_seen_at = NOW() WHERE user_id = ? AND device_token = ?")
+                ->execute([$user['id'], $token]);
+            return;
+        }
+    }
+
+    // Dispositivo novo (ou nunca visto para este usuário): registra e avisa o cliente
+    $token = bin2hex(random_bytes(32));
+    setcookie($cookieName, $token, [
+        'expires' => time() + 60 * 60 * 24 * 365,
+        'path' => '/',
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Lax'
+    ]);
+
+    $pdo->prepare("INSERT INTO client_known_devices (user_id, device_token, first_seen_at, last_seen_at) VALUES (?, ?, NOW(), NOW())")
+        ->execute([$user['id'], $token]);
+
+    if (!empty($user['email'])) {
+        require_once __DIR__ . '/helpers/automation_helper.php';
+        if (function_exists('triggerAutomation')) {
+            triggerAutomation('client.login_new', [
+                'client' => ['id' => $user['client_id'] ?? null, 'name' => $user['client_name'] ?? $user['name'], 'email' => $user['email']],
+                'email' => $user['email'],
+                'data_login' => date('d/m/Y H:i')
+            ]);
+        }
+    }
+}
+
 // Load Settings
 $appSettings = [];
 try {
@@ -74,14 +127,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     $stmt = $pdo->prepare("UPDATE users SET last_login = NOW() WHERE id = ?");
                     $stmt->execute([$user['id']]);
-                    
+
                     // Log Login Event
                     require_once __DIR__ . '/classes/Logger.php';
                     $logger = new Logger($pdo);
                     $logger->log('success', 'LOGIN_CLIENT', 'Cliente realizou login com sucesso', ['email' => $email], $user['id'], $user['name']);
-                    
+
                 } catch (Exception $e) { /* Ignore benign error */ }
-                
+
+                // Detecção de novo dispositivo (por cookie, não por IP — IP residencial muda o
+                // tempo todo e dispararia o aviso em quase todo login).
+                try {
+                    checkAndNotifyNewDevice($pdo, $user);
+                } catch (Exception $e) { /* Ignore benign error */ }
+
                 header('Location: dashboard_cliente_enhanced');
                 exit;
             } else {

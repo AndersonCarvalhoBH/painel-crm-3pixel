@@ -95,6 +95,10 @@ try {
         case 'PAYMENT_UPDATED':
             $response = processarPagamentoAtualizado($pdo, $data);
             break;
+
+        case 'PAYMENT_CREATED':
+            $response = processarPagamentoCriado($pdo, $data);
+            break;
             
         // ASSINATURAS
         case 'SUBSCRIPTION_CREATED':
@@ -170,13 +174,14 @@ function processarPagamentoConfirmado($pdo, $data) {
     // Buscar cliente pelo asaas_customer_id
     $client = null;
     if ($customerId) {
-        $stmt = $pdo->prepare("SELECT id, user_id, name, email FROM clients WHERE asaas_customer_id = ? OR asaas_id = ?");
+        $stmt = $pdo->prepare("SELECT id, user_id, name, email, status FROM clients WHERE asaas_customer_id = ? OR asaas_id = ?");
         $stmt->execute([$customerId, $customerId]);
         $client = $stmt->fetch();
         if (!$client) {
             logWebhook('AVISO: Cliente não encontrado para customer_id', $customerId);
         }
     }
+    $wasDelinquent = $client && in_array($client['status'] ?? '', ['overdue', 'suspended'], true);
 
     // Notificações e registro do pagamento vêm ANTES de qualquer chamada de risco (WHM/Asaas/automação/e-mail).
     // Um erro fatal nessas integrações não pode mais impedir o admin/cliente de serem avisados.
@@ -238,6 +243,15 @@ function processarPagamentoConfirmado($pdo, $data) {
             $billingManager->reactivateClientProjects($client['id']);
             $billingManager->syncSubscriptionDates($client['id']);
 
+            // Só dispara "hospedagem reativada" se o cliente realmente estava suspenso/inadimplente antes
+            // deste pagamento — senão todo pagamento em dia dispararia esse e-mail à toa.
+            if ($wasDelinquent && function_exists('triggerAutomation')) {
+                triggerAutomation('hosting.unsuspended', [
+                    'client' => $client,
+                    'email' => $client['email']
+                ]);
+            }
+
             // Tentar Automação (Gatinho)
             $context = [
                 'client' => $client,
@@ -247,7 +261,7 @@ function processarPagamentoConfirmado($pdo, $data) {
             ];
 
             // Tenta disparar automação configurada
-            $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('PAYMENT_CONFIRMED', $context) : false;
+            $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('invoice.paid', $context) : false;
 
             // Se não houve automação, enviar email padrão (Hardcoded)
             if (!$automationTriggered && !empty($client['email'])) {
@@ -316,7 +330,7 @@ function processarPagamentoVencido($pdo, $data) {
                     'value' => number_format($value, 2, ',', '.'),
                     'email' => $client['email']
                 ];
-                $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('PAYMENT_OVERDUE', $context) : false;
+                $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('invoice.overdue', $context) : false;
 
                 // Enviar Email (Novo)
                 if (!$automationTriggered && !empty($client['email'])) {
@@ -389,6 +403,52 @@ function processarPagamentoAtualizado($pdo, $data) {
     return ['success' => true, 'message' => 'Pagamento atualizado'];
 }
 
+function processarPagamentoCriado($pdo, $data) {
+    $payment = $data['payment'] ?? [];
+    $subscriptionId = $payment['subscription'] ?? null;
+    $customerId = $payment['customer'] ?? null;
+    $value = $payment['value'] ?? 0;
+
+    // PAYMENT_CREATED de uma cobrança avulsa (sem assinatura) não é assunto deste handler.
+    if (!$subscriptionId) {
+        return ['success' => true, 'message' => 'Pagamento avulso registrado, sem ação'];
+    }
+
+    try {
+        $stmt = $pdo->prepare("SELECT client_id, created_at FROM subscriptions WHERE asaas_subscription_id = ?");
+        $stmt->execute([$subscriptionId]);
+        $subscription = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$subscription) {
+            return ['success' => true, 'message' => 'Assinatura não encontrada localmente, sem ação'];
+        }
+
+        // Só é "renovação" se a assinatura já existir há mais de 1 dia — a cobrança do
+        // primeiro ciclo (criação da assinatura) já é coberta por subscription.created.
+        $subscriptionAgeHours = (strtotime('now') - strtotime($subscription['created_at'])) / 3600;
+        if ($subscriptionAgeHours < 24) {
+            return ['success' => true, 'message' => 'Primeira cobrança da assinatura, sem ação'];
+        }
+
+        $stmt = $pdo->prepare("SELECT id, user_id, name, email FROM clients WHERE id = ?");
+        $stmt->execute([$subscription['client_id']]);
+        $client = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($client && function_exists('triggerAutomation')) {
+            triggerAutomation('subscription.renewed', [
+                'client' => $client,
+                'subscription' => ['id' => $subscriptionId, 'value' => $value],
+                'value' => number_format($value, 2, ',', '.'),
+                'email' => $client['email']
+            ]);
+        }
+    } catch (Throwable $e) {
+        logWebhook('ERRO ao processar renovação de assinatura', $e->getMessage());
+    }
+
+    return ['success' => true, 'message' => 'Renovação de assinatura processada'];
+}
+
 function processarAssinaturaCriada($pdo, $data) {
     $subscription = $data['subscription'] ?? [];
     $subscriptionId = $subscription['id'] ?? null;
@@ -438,7 +498,7 @@ function processarAssinaturaCriada($pdo, $data) {
                 'value' => number_format($value, 2, ',', '.'),
                 'email' => $client['email']
             ];
-            $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('SUBSCRIPTION_CREATED', $context) : false;
+            $automationTriggered = function_exists('triggerAutomation') ? triggerAutomation('subscription.created', $context) : false;
 
             // Enviar Email (Novo)
             if (!$automationTriggered && !empty($client['email'])) {
@@ -499,15 +559,37 @@ function processarAssinaturaAtualizada($pdo, $data) {
 function processarAssinaturaCancelada($pdo, $data) {
     $subscription = $data['subscription'] ?? [];
     $subscriptionId = $subscription['id'] ?? null;
-    
+
     if (!$subscriptionId) {
         return ['success' => false, 'message' => 'ID da assinatura não encontrado'];
     }
-    
+
     // Cancelar assinatura
     $stmt = $pdo->prepare("UPDATE subscriptions SET status = 'cancelled', updated_at = NOW() WHERE asaas_subscription_id = ?");
     $stmt->execute([$subscriptionId]);
-    
+
+    // Buscar cliente dono da assinatura para disparar automação
+    try {
+        $stmt = $pdo->prepare("
+            SELECT c.id, c.user_id, c.name, c.email
+            FROM subscriptions s
+            JOIN clients c ON c.id = s.client_id
+            WHERE s.asaas_subscription_id = ?
+        ");
+        $stmt->execute([$subscriptionId]);
+        $client = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($client && function_exists('triggerAutomation')) {
+            triggerAutomation('subscription.canceled', [
+                'client' => $client,
+                'subscription' => ['id' => $subscriptionId],
+                'email' => $client['email']
+            ]);
+        }
+    } catch (Throwable $e) {
+        logWebhook('ERRO ao disparar automação de assinatura cancelada', $e->getMessage());
+    }
+
     return ['success' => true, 'message' => 'Assinatura cancelada'];
 }
 

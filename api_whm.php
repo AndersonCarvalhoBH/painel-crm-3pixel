@@ -192,6 +192,16 @@ switch ($action) {
             }
             
             logBillingEvent($pdo, $clientId, $projectId, 'CREATE_ACCOUNT_SUCCESS', $result);
+
+            if (!empty($client['email'])) {
+                require_once __DIR__ . '/helpers/automation_helper.php';
+                triggerAutomation('hosting.created', [
+                    'client' => $client,
+                    'hosting' => ['domain' => $domain, 'plan' => $plan, 'username' => $username],
+                    'email' => $client['email']
+                ]);
+            }
+
             echo json_encode(['success' => true, 'result' => $result, 'username' => $username, 'password' => $password]);
         } else {
             logBillingEvent($pdo, $clientId, $projectId, 'CREATE_ACCOUNT_FAILED', $result);

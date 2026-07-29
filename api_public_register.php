@@ -18,6 +18,7 @@ $config = require __DIR__ . '/config/config.php';
 require_once __DIR__ . '/classes/ClientService.php';
 require_once __DIR__ . '/classes/MailSender.php';
 require_once __DIR__ . '/helpers/notification_helper.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -82,17 +83,31 @@ try {
     // Log success only
     error_log("Public Register: New Client Created. ID: " . ($result['client_id'] ?? 'unknown'));
 
-    // Send Welcome Email
+    // Send Welcome Email (tenta automação configurada antes do e-mail padrão)
     try {
-        sendWelcomeEmail($data['name'], $data['email'], $result['default_password']);
+        $welcomeCtx = [
+            'client' => ['id' => $result['client_id'], 'name' => $data['name'], 'email' => $data['email']],
+            'email' => $data['email']
+        ];
+        $welcomeTriggered = function_exists('triggerAutomation') ? triggerAutomation('client.welcome', $welcomeCtx) : false;
+        if (!$welcomeTriggered) {
+            sendWelcomeEmail($data['name'], $data['email'], $result['default_password']);
+        }
         error_log("Welcome email sent.");
     } catch(Exception $e) {
         error_log("Failed to send welcome email: " . $e->getMessage());
     }
 
-    // Send Admin Notification
+    // Send Admin Notification (tenta automação configurada antes do e-mail padrão)
     try {
-        sendAdminNotification($data['name'], $data['email'], $result['client_id']);
+        $registeredTriggered = function_exists('triggerAutomation')
+            ? triggerAutomation('client.registered', [
+                'client' => ['id' => $result['client_id'], 'name' => $data['name'], 'email' => $data['email']]
+            ])
+            : false;
+        if (!$registeredTriggered) {
+            sendAdminNotification($data['name'], $data['email'], $result['client_id']);
+        }
         error_log("Admin notification sent.");
     } catch(Exception $e) {
         error_log("Failed to send admin notification: " . $e->getMessage());

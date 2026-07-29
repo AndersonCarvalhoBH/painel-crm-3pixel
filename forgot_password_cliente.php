@@ -6,6 +6,7 @@ session_start();
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/classes/MailSender.php';
 require_once __DIR__ . '/classes/EmailTemplateRenderer.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
 
 // Load Settings
 $appSettings = [];
@@ -47,12 +48,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $baseUrl = rtrim($config['app']['url'] ?? 'https://painel.3pixeldesign.com.br', '/');
                 $resetLink = $baseUrl . "/reset_password_cliente.php?token=" . $token;
 
-                // Enviar e-mail
+                // Enviar e-mail: tenta a automação configurada em Automações primeiro
+                $resetTriggered = function_exists('triggerAutomation') ? triggerAutomation('client.password_reset', [
+                    'client' => ['id' => $user['id'], 'name' => $user['name'] ?? 'Cliente', 'email' => $user['email']],
+                    'reset_link' => $resetLink,
+                    'email' => $user['email']
+                ]) : false;
+
+                // Fallback: template fixo 'auth_password_reset', enviado direto (sem fila), como sempre foi
                 $stmtTpl = $pdo->prepare("SELECT * FROM email_templates WHERE template_key = 'auth_password_reset' AND is_current = 1 LIMIT 1");
                 $stmtTpl->execute();
                 $template = $stmtTpl->fetch();
 
-                if ($template) {
+                if (!$resetTriggered && $template) {
                     $renderer = new EmailTemplateRenderer();
                     $mailSender = new MailSender();
                     
