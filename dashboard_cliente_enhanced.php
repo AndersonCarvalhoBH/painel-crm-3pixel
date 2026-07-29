@@ -8,6 +8,22 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'client') { header('Lo
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/config.php';
 
+function tempoComoCliente($createdAt) {
+    if (empty($createdAt)) return null;
+    $inicio = new DateTime($createdAt);
+    $agora = new DateTime();
+    $diff = $inicio->diff($agora);
+
+    $partes = [];
+    if ($diff->y > 0) $partes[] = $diff->y . ($diff->y == 1 ? ' ano' : ' anos');
+    if ($diff->m > 0) $partes[] = $diff->m . ($diff->m == 1 ? ' mês' : ' meses');
+    if ($diff->d > 0 || empty($partes)) $partes[] = $diff->d . ($diff->d == 1 ? ' dia' : ' dias');
+
+    if (count($partes) <= 1) return $partes[0] ?? '0 dias';
+    $ultimo = array_pop($partes);
+    return implode(', ', $partes) . ' e ' . $ultimo;
+}
+
 // Load App Settings
 $appSettings = [];
 try {
@@ -341,6 +357,11 @@ try {
                             </div>
                             <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-2 drop-shadow-sm">Olá, <?= explode(' ', $clientName)[0] ?>! 👋</h1>
                             <p class="text-blue-100 text-lg font-light max-w-xl leading-relaxed">Seja bem-vindo ao seu painel de controle exclusivo.</p>
+                            <?php if ($tempoCliente = tempoComoCliente($client['created_at'] ?? null)): ?>
+                            <div class="mt-3 inline-flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full text-xs font-medium backdrop-blur-md border border-white/10 text-blue-100">
+                                <i class="fas fa-heart text-red-300"></i> Cliente há <?= htmlspecialchars($tempoCliente) ?>
+                            </div>
+                            <?php endif; ?>
                         </div>
                         
                         <!-- Header Actions -->

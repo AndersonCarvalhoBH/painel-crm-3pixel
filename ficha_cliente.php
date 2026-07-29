@@ -26,6 +26,22 @@ if ($_SESSION['role'] !== 'admin') {
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/config.php';
 
+function tempoComoCliente($createdAt) {
+    if (empty($createdAt)) return null;
+    $inicio = new DateTime($createdAt);
+    $agora = new DateTime();
+    $diff = $inicio->diff($agora);
+
+    $partes = [];
+    if ($diff->y > 0) $partes[] = $diff->y . ($diff->y == 1 ? ' ano' : ' anos');
+    if ($diff->m > 0) $partes[] = $diff->m . ($diff->m == 1 ? ' mês' : ' meses');
+    if ($diff->d > 0 || empty($partes)) $partes[] = $diff->d . ($diff->d == 1 ? ' dia' : ' dias');
+
+    if (count($partes) <= 1) return $partes[0] ?? '0 dias';
+    $ultimo = array_pop($partes);
+    return implode(', ', $partes) . ' e ' . $ultimo;
+}
+
 // Segurança adicional - verificar se usuário realmente é admin no banco
 try {
     $pdo = Database::getInstance()->getConnection();
@@ -1161,6 +1177,12 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                 <span class="text-sm text-gray-600">Cadastro</span>
                                 <span class="text-sm text-gray-900"><?= date('d/m/Y', strtotime($client['created_at'])) ?></span>
                             </div>
+                            <?php if ($tempoCliente = tempoComoCliente($client['created_at'] ?? null)): ?>
+                            <div class="flex items-center justify-between">
+                                <span class="text-sm text-gray-600">Cliente há</span>
+                                <span class="text-sm font-medium text-blue-600"><?= htmlspecialchars($tempoCliente) ?></span>
+                            </div>
+                            <?php endif; ?>
                             <div class="flex items-center justify-between">
                                 <span class="text-sm text-gray-600">Integrações</span>
                                 <div class="flex items-center gap-2">
