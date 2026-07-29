@@ -256,6 +256,12 @@ function processarPagamentoConfirmado($pdo, $data) {
             $context = [
                 'client' => $client,
                 'payment' => ['id' => $paymentId, 'value' => $value],
+                'invoice' => [
+                    'amount' => number_format($value, 2, ',', '.'),
+                    'due_date' => !empty($payment['dueDate']) ? date('d/m/Y', strtotime($payment['dueDate'])) : '',
+                    'description' => $payment['description'] ?? '',
+                    'url' => $payment['invoiceUrl'] ?? ''
+                ],
                 'value' => number_format($value, 2, ',', '.'),
                 'email' => $client['email']
             ];
@@ -327,6 +333,12 @@ function processarPagamentoVencido($pdo, $data) {
                 $context = [
                     'client' => $client,
                     'payment' => ['id' => $paymentId, 'value' => $value],
+                    'invoice' => [
+                        'amount' => number_format($value, 2, ',', '.'),
+                        'due_date' => !empty($payment['dueDate']) ? date('d/m/Y', strtotime($payment['dueDate'])) : '',
+                        'description' => $payment['description'] ?? '',
+                        'url' => $payment['invoiceUrl'] ?? ''
+                    ],
                     'value' => number_format($value, 2, ',', '.'),
                     'email' => $client['email']
                 ];
