@@ -1,6 +1,18 @@
 // Funções para Notas Fiscais - Admin
 // Data: 2026-01-30
 
+// Formata data sem conversão de fuso horário (evita o bug de -1 dia)
+function formatDateStr(dateString) {
+    if (!dateString) return '-';
+    // Pega apenas a parte YYYY-MM-DD (antes de qualquer 'T' ou ' ')
+    const datePart = dateString.split('T')[0].split(' ')[0];
+    const parts = datePart.split('-');
+    if (parts.length === 3) {
+        return parts[2] + '/' + parts[1] + '/' + parts[0];
+    }
+    return dateString;
+}
+
 // Carregar notas fiscais ao abrir a aba
 function loadProjectInvoicesAdmin() {
     const projectId = <?= $projectId ?>;
@@ -19,8 +31,8 @@ function loadProjectInvoicesAdmin() {
             }
             
             const html = data.invoices.map(inv => {
-                const date = inv.upload_date ? new Date(inv.upload_date).toLocaleDateString('pt-BR') : '-';
-                const issueDate = inv.issue_date ? new Date(inv.issue_date).toLocaleDateString('pt-BR') : '-';
+                const date = inv.upload_date ? formatDateStr(inv.upload_date) : '-';
+                const issueDate = inv.issue_date ? formatDateStr(inv.issue_date) : '-';
                 const amount = inv.amount ? 'R$ ' + parseFloat(inv.amount).toLocaleString('pt-BR', {minimumFractionDigits: 2}) : '-';
                 const size = inv.file_size ? (inv.file_size / 1024).toFixed(1) + ' KB' : '-';
                 
@@ -246,8 +258,91 @@ function saveInvoiceEdit(event) {
 }
 
 
+// Leitura e preenchimento automático a partir do PDF
+function autoParsePdfInvoice(fileInput, isEdit = false) {
+    if (!fileInput.files || !fileInput.files[0]) return;
+    const file = fileInput.files[0];
+    const name = (file.name || '').toLowerCase();
+    if (!name.endsWith('.pdf')) return;
+
+    const numberInput = document.getElementById(isEdit ? 'editInvoiceNumber' : 'invoiceNumber');
+    const dateInput = document.getElementById(isEdit ? 'editInvoiceIssueDate' : 'invoiceIssueDate');
+    const amountInput = document.getElementById(isEdit ? 'editInvoiceAmount' : 'invoiceAmount');
+    const notesInput = document.getElementById(isEdit ? 'editInvoiceNotes' : 'invoiceNotes');
+
+    let feedbackEl = document.getElementById(isEdit ? 'editPdfParseStatus' : 'pdfParseStatus');
+    if (!feedbackEl) {
+        feedbackEl = document.createElement('div');
+        feedbackEl.id = isEdit ? 'editPdfParseStatus' : 'pdfParseStatus';
+        feedbackEl.className = 'mt-1.5 text-xs text-purple-600 font-medium flex items-center gap-1 bg-purple-50 p-2 rounded border border-purple-200';
+        fileInput.parentNode.appendChild(feedbackEl);
+    }
+    feedbackEl.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Lendo PDF e identificando dados automaticamente...';
+    feedbackEl.classList.remove('hidden');
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    fetch('api_project_invoices.php?action=parse_pdf', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success && data.data) {
+            let filledCount = 0;
+            if (data.data.invoice_number && numberInput) {
+                numberInput.value = data.data.invoice_number;
+                filledCount++;
+            }
+            if (data.data.issue_date && dateInput) {
+                dateInput.value = data.data.issue_date;
+                filledCount++;
+            }
+            if (data.data.amount && amountInput) {
+                amountInput.value = data.data.amount;
+                filledCount++;
+            }
+            if (data.data.notes && notesInput) {
+                notesInput.value = data.data.notes;
+                filledCount++;
+            }
+
+            if (filledCount > 0) {
+                feedbackEl.className = 'mt-1.5 text-xs text-emerald-700 font-medium flex items-center gap-1 bg-emerald-50 p-2 rounded border border-emerald-200';
+                feedbackEl.innerHTML = `<i class="fas fa-magic text-emerald-600 mr-1"></i> <strong>${filledCount} campo(s) preenchido(s) automaticamente!</strong> Confira os dados abaixo antes de salvar.`;
+            } else {
+                feedbackEl.className = 'mt-1.5 text-xs text-amber-700 font-medium flex items-center gap-1 bg-amber-50 p-2 rounded border border-amber-200';
+                feedbackEl.innerHTML = '<i class="fas fa-info-circle text-amber-600 mr-1"></i> PDF carregado. Não foi possível identificar todos os campos automaticamente. Preencha os campos manualmente.';
+            }
+        } else {
+            feedbackEl.className = 'mt-1.5 text-xs text-gray-600 font-medium flex items-center gap-1 bg-gray-50 p-2 rounded border border-gray-200';
+            feedbackEl.innerHTML = '<i class="fas fa-file-pdf text-gray-500 mr-1"></i> PDF selecionado. Preencha os campos abaixo para salvar.';
+        }
+    })
+    .catch(err => {
+        console.error('Erro ao analisar PDF:', err);
+        feedbackEl.className = 'mt-1.5 text-xs text-gray-600 font-medium flex items-center gap-1 bg-gray-50 p-2 rounded border border-gray-200';
+        feedbackEl.innerHTML = '<i class="fas fa-file-pdf text-gray-500 mr-1"></i> PDF selecionado. Preencha os campos abaixo.';
+    });
+}
+
 // Carregar quando a aba for aberta
 document.addEventListener('DOMContentLoaded', function() {
+    const fileInput = document.getElementById('invoiceFile');
+    if (fileInput) {
+        fileInput.addEventListener('change', function() {
+            autoParsePdfInvoice(this, false);
+        });
+    }
+
+    const editFileInput = document.getElementById('editInvoiceFile');
+    if (editFileInput) {
+        editFileInput.addEventListener('change', function() {
+            autoParsePdfInvoice(this, true);
+        });
+    }
+
     // Observar mudanças de aba
     const tabs = document.querySelectorAll('.project-tab');
     tabs.forEach(tab => {
