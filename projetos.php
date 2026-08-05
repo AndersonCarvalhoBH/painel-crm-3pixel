@@ -23,24 +23,24 @@ include __DIR__ . '/partials/admin_layout_start.php';
 
 <!-- Conteúdo da Página -->
 <div class="w-full">
-    <header class="bg-white border-b border-gray-200 px-8 py-4">
+    <header class="bg-white border-b border-gray-200 px-4 md:px-8 py-4">
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
-                <h1 class="text-2xl font-bold text-gray-900">Projetos</h1>
-                <p class="text-sm text-gray-500 mt-1">Gerencie o ciclo de vida e andamento dos projetos</p>
+                <h1 class="text-xl md:text-2xl font-bold text-gray-900">Projetos</h1>
+                <p class="text-xs md:text-sm text-gray-500 mt-0.5">Gerencie o ciclo de vida e andamento dos projetos</p>
             </div>
-            <div class="flex items-center gap-2">
-                <a href="relatorio_portfolio.php" class="px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg hover:border-indigo-500 hover:text-indigo-600 transition text-sm font-medium flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="relatorio_portfolio.php" class="px-3 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg hover:border-indigo-500 hover:text-indigo-600 transition text-xs md:text-sm font-medium flex items-center gap-1.5">
                     <i class="fas fa-file-pdf"></i> Relatório / Portfólio
                 </a>
-                <button onclick="window.showModalNovoProjeto()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium flex items-center shadow-lg shadow-blue-500/30">
-                    <i class="fas fa-plus mr-2"></i>Novo Projeto
+                <button onclick="window.showModalNovoProjeto()" class="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-xs md:text-sm font-medium flex items-center shadow-lg shadow-blue-500/30">
+                    <i class="fas fa-plus mr-1.5"></i>Novo Projeto
                 </button>
             </div>
         </div>
     </header>
 
-    <div class="p-8 space-y-6">
+    <div class="p-4 md:p-8 space-y-6">
         <!-- Cards de Métricas -->
         <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
             <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm relative overflow-hidden group hover:border-blue-300 transition-colors">
@@ -125,6 +125,16 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         <option value="suspended">Suspenso</option>
                     </select>
                 </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Tipo</label>
+                    <select id="filterType" class="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm focus:border-blue-500 outline-none bg-white">
+                        <option value="">Todos</option>
+                        <option value="WEBSITE">Site / Sistema Web</option>
+                        <option value="REVISTA">Revista</option>
+                        <option value="GRAFICO">Projeto Gráfico</option>
+                        <option value="OUTRO">Outro</option>
+                    </select>
+                </div>
             </div>
         </div>
 
@@ -175,11 +185,21 @@ include __DIR__ . '/partials/admin_layout_start.php';
         const filterLifecycle = document.getElementById('filterLifecycle');
         const filterStatus = document.getElementById('filterStatus');
         const filterRecurring = document.getElementById('filterRecurring');
+        const filterType = document.getElementById('filterType');
 
         if(filterSearch) filterSearch.addEventListener('input', applyFilters);
         if(filterLifecycle) filterLifecycle.addEventListener('change', applyFilters);
         if(filterStatus) filterStatus.addEventListener('change', applyFilters);
         if(filterRecurring) filterRecurring.addEventListener('change', applyFilters);
+        if(filterType) filterType.addEventListener('change', applyFilters);
+
+        // Tipos de projeto que nao sao site/sistema web nao precisam de dominio/URL/repositorio/WHM.
+        const PROJECT_TYPE_MAP = {
+            WEBSITE: { label: 'Site / Sistema', icon: 'fa-globe', cls: 'bg-blue-100 text-blue-700' },
+            REVISTA: { label: 'Revista', icon: 'fa-book-open', cls: 'bg-pink-100 text-pink-700' },
+            GRAFICO: { label: 'Projeto Gráfico', icon: 'fa-palette', cls: 'bg-amber-100 text-amber-700' },
+            OUTRO: { label: 'Outro', icon: 'fa-tag', cls: 'bg-gray-100 text-gray-700' }
+        };
 
         async function loadProjects() {
             try {
@@ -234,14 +254,15 @@ include __DIR__ . '/partials/admin_layout_start.php';
             const lifecycle = (document.getElementById('filterLifecycle').value || '').toUpperCase();
             const status = document.getElementById('filterStatus').value;
             const recurring = document.getElementById('filterRecurring').value;
+            const type = document.getElementById('filterType') ? document.getElementById('filterType').value : '';
 
             const filtered = allProjects.filter(p => {
                 const pName = (p.name || '').toLowerCase();
                 const pDomain = (p.domain || '').toLowerCase();
                 const pClient = (p.client_name || '').toLowerCase();
-                
+
                 const matchesSearch = pName.includes(search) || pDomain.includes(search) || pClient.includes(search);
-                
+
                 const pLifecycle = (p.lifecycle_status || 'PLANNED').toUpperCase();
                 let matchesLifecycle = true;
                 if (lifecycle) matchesLifecycle = pLifecycle === lifecycle;
@@ -253,7 +274,9 @@ include __DIR__ . '/partials/admin_layout_start.php';
                 if (recurring === 'YES') matchesRecurring = isRec;
                 if (recurring === 'NO') matchesRecurring = !isRec;
 
-                return matchesSearch && matchesLifecycle && matchesStatus && matchesRecurring;
+                const matchesType = type ? (p.project_type || 'WEBSITE') === type : true;
+
+                return matchesSearch && matchesLifecycle && matchesStatus && matchesRecurring && matchesType;
             });
 
             renderTable(filtered);
@@ -284,22 +307,26 @@ include __DIR__ . '/partials/admin_layout_start.php';
                 return;
             }
 
-            tbody.innerHTML = projects.map(p => `
+            tbody.innerHTML = projects.map(p => {
+                const typeInfo = PROJECT_TYPE_MAP[p.project_type] || PROJECT_TYPE_MAP.WEBSITE;
+                const isWeb = (p.project_type || 'WEBSITE') === 'WEBSITE';
+                return `
                 <tr onclick="window.location.href='project_admin.php?id=${p.id}'" class="cursor-pointer hover:bg-blue-50 transition duration-150 group border-b border-gray-100 last:border-0 relative">
                     <td class="px-6 py-4">
                         <div class="flex items-center">
                             <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 mr-3">
-                                <i class="fas fa-globe"></i>
+                                <i class="fas ${typeInfo.icon}"></i>
                             </div>
                             <div>
                                 <div class="flex items-center gap-2">
                                     <span class="font-medium text-gray-900">${p.name}</span>
-                                    ${p.asaas_subscription_id && parseFloat(p.monthly_value) > 0 && p.status === 'active' 
-                                        ? '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-100 text-purple-800" title="Assinatura Recorrente Ativa"><i class="fas fa-sync-alt mr-1 animate-spin-slow"></i>RECORRENTE</span>' 
+                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${typeInfo.cls}">${typeInfo.label}</span>
+                                    ${p.asaas_subscription_id && parseFloat(p.monthly_value) > 0 && p.status === 'active'
+                                        ? '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-100 text-purple-800" title="Assinatura Recorrente Ativa"><i class="fas fa-sync-alt mr-1 animate-spin-slow"></i>RECORRENTE</span>'
                                         : ''}
                                 </div>
                                 <div class="text-xs text-gray-500">
-                                    ${p.domain ? `<a href="https://${p.domain}" target="_blank" class="hover:text-blue-600" onclick="event.stopPropagation()">${p.domain} <i class="fas fa-external-link-alt text-[10px]"></i></a>` : 'Sem domínio'}
+                                    ${isWeb ? (p.domain ? `<a href="https://${p.domain}" target="_blank" class="hover:text-blue-600" onclick="event.stopPropagation()">${p.domain} <i class="fas fa-external-link-alt text-[10px]"></i></a>` : 'Sem domínio') : ''}
                                 </div>
                             </div>
                         </div>
@@ -339,7 +366,8 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         </div>
                     </td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
         }
 
         const LIFECYCLE_MAP = {

@@ -1624,6 +1624,16 @@ include __DIR__ . '/partials/admin_layout_start.php';
             </div>
             <form id="formNovoProjeto" onsubmit="saveProjeto(event)" class="p-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Tipo de Projeto</label>
+                        <select name="project_type" id="projectTypeSelect" onchange="toggleWebFieldsByType()" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="WEBSITE" selected>Site / Sistema Web</option>
+                            <option value="REVISTA">Revista</option>
+                            <option value="GRAFICO">Projeto Grafico</option>
+                            <option value="OUTRO">Outro</option>
+                        </select>
+                        <p class="text-xs text-gray-500 mt-1">Projetos que nao sao site/sistema web nao precisam de dominio, URL, repositorio nem hospedagem WHM.</p>
+                    </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">Nome do Projeto *</label>
                         <input type="text" name="name" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
@@ -1650,15 +1660,15 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         <label class="block text-sm font-medium text-gray-700 mb-2">Descricao</label>
                         <textarea name="description" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"></textarea>
                     </div>
-                    <div>
+                    <div class="web-only-field">
                         <label class="block text-sm font-medium text-gray-700 mb-2">Dominio</label>
                         <input type="text" name="domain" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="ex: meusite.com.br">
                     </div>
-                    <div>
+                    <div class="web-only-field">
                         <label class="block text-sm font-medium text-gray-700 mb-2">URL principal</label>
                         <input type="url" name="main_url" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="https://site.com.br">
                     </div>
-                    <div>
+                    <div class="web-only-field">
                         <label class="block text-sm font-medium text-gray-700 mb-2">Repositorio</label>
                         <input type="url" name="repository_url" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="https://github.com/...">
                     </div>
@@ -1696,7 +1706,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         <p class="text-xs text-gray-500 mt-1">Somente usuarios internos (nao clientes).</p>
                     </div>
 
-                    <div class="md:col-span-2 border-t border-gray-200 pt-4 mt-2">
+                    <div class="md:col-span-2 border-t border-gray-200 pt-4 mt-2 web-only-field">
                         <h3 class="text-sm font-semibold text-gray-900 mb-3">WHM / Hosting</h3>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
@@ -2792,6 +2802,10 @@ function generateClientDocument(e) {
                                     <span class="ml-2 font-medium">${project.status === 'active' ? 'Ativo' : project.status === 'suspended' ? 'Suspenso' : 'Inativo'}</span>
                                 </div>
                                 <div>
+                                    <span class="text-gray-600">Tipo:</span>
+                                    <span class="ml-2 font-medium">${(PROJECT_TYPE_MAP[project.project_type] || PROJECT_TYPE_MAP.WEBSITE).label}</span>
+                                </div>
+                                <div>
                                     <span class="text-gray-600">Domínio:</span>
                                     <span class="ml-2 font-medium">${escapeHtml(project.domain || '-')}</span>
                                 </div>
@@ -3053,6 +3067,8 @@ function generateClientDocument(e) {
                     suspended: { label: 'Suspenso', className: 'bg-red-100 text-red-700' }
                 };
                 const statusInfo = statusMap[project.status] || statusMap.inactive;
+                const typeInfo = PROJECT_TYPE_MAP[project.project_type] || PROJECT_TYPE_MAP.WEBSITE;
+                const typeBadge = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${typeInfo.cls}"><i class="fas ${typeInfo.icon}"></i>${typeInfo.label}</span>`;
                 const safeName = escapeHtml(project.name);
                 const safeProjectName = (project.name || '').replace(/'/g, "\\'");
                 const overviewUrl = `project_admin.php?project_id=${project.id}&tab=overview`;
@@ -3089,10 +3105,13 @@ function generateClientDocument(e) {
                 return `
                     <tr class="hover:bg-gray-50 transition">
                         <td class="py-4 px-4">
-                            <div class="flex flex-col">
-                                <a href="${overviewUrl}" class="text-sm font-medium text-gray-900 hover:text-blue-600 transition">
-                                    ${safeName}
-                                </a>
+                            <div class="flex flex-col gap-1">
+                                <div class="flex items-center gap-2">
+                                    <a href="${overviewUrl}" class="text-sm font-medium text-gray-900 hover:text-blue-600 transition">
+                                        ${safeName}
+                                    </a>
+                                    ${typeBadge}
+                                </div>
                                 <span class="text-xs text-gray-500">${escapeHtml(project.domain || '')}</span>
                             </div>
                         </td>
@@ -3183,6 +3202,7 @@ function generateClientDocument(e) {
             document.getElementById('projectGraceDays').value = defaultGraceDays;
             document.getElementById('projectBillingActive').checked = true;
             toggleCreateBillingFields();
+            toggleWebFieldsByType();
             loadWhmPackages();
             loadWhmAccounts();
             modal.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3191,6 +3211,22 @@ function generateClientDocument(e) {
         function fecharModalNovoProjeto() {
             const modal = document.getElementById('modalNovoProjeto');
             modal.classList.add('hidden');
+        }
+
+        // Tipos de projeto que nao sao site/sistema web nao precisam de dominio/URL/repositorio/WHM.
+        const PROJECT_TYPE_MAP = {
+            WEBSITE: { label: 'Site / Sistema', icon: 'fa-globe', cls: 'bg-blue-100 text-blue-700' },
+            REVISTA: { label: 'Revista', icon: 'fa-book-open', cls: 'bg-pink-100 text-pink-700' },
+            GRAFICO: { label: 'Projeto Grafico', icon: 'fa-palette', cls: 'bg-amber-100 text-amber-700' },
+            OUTRO: { label: 'Outro', icon: 'fa-tag', cls: 'bg-gray-100 text-gray-700' }
+        };
+
+        function toggleWebFieldsByType() {
+            const select = document.getElementById('projectTypeSelect');
+            const isWeb = !select || select.value === 'WEBSITE';
+            document.querySelectorAll('#formNovoProjeto .web-only-field').forEach(function(el) {
+                el.classList.toggle('hidden', !isWeb);
+            });
         }
 
                 function toggleCreateBillingFields() {
@@ -3342,6 +3378,7 @@ function loadWhmPackages() {
             const payload = {
                 client_id: clientId,
                 name: formData.get('name'),
+                project_type: formData.get('project_type') || 'WEBSITE',
                 description: formData.get('description'),
                 domain: formData.get('domain'),
                 start_date: formData.get('start_date') || null,

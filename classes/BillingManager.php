@@ -368,23 +368,24 @@ class BillingManager {
             // Criar projeto
             $stmt = $this->pdo->prepare("
                 INSERT INTO projects (
-                    client_id, plan_id, name, description, domain, status,
+                    client_id, plan_id, name, project_type, description, domain, status,
                     start_date, due_date, lifecycle_status, main_url, environment_urls,
                     repository_url, maintenance_plan_type, sla_priority, maintenance_window,
                     whm_account_ref, whm_server_id, whm_plan
                 )
                 VALUES (
-                    :client_id, :plan_id, :name, :description, :domain, 'active',
+                    :client_id, :plan_id, :name, :project_type, :description, :domain, 'active',
                     :start_date, :due_date, :lifecycle_status, :main_url, :environment_urls,
                     :repository_url, :maintenance_plan_type, :sla_priority, :maintenance_window,
                     :whm_account_ref, :whm_server_id, :whm_plan
                 )
             ");
-            
+
             $stmt->execute([
                 'client_id' => $clientId,
                 'plan_id' => $planId,
                 'name' => $projectData['name'],
+                'project_type' => $projectData['project_type'] ?? 'WEBSITE',
                 'description' => $projectData['description'] ?? null,
                 'domain' => $projectData['domain'] ?? null,
                 'start_date' => $projectData['start_date'] ?? null,

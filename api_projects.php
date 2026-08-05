@@ -331,7 +331,7 @@ try {
             }
 
             $fields = [
-                'name', 'status', 'lifecycle_status', 'start_date', 'due_date',
+                'name', 'project_type', 'status', 'lifecycle_status', 'start_date', 'due_date',
                 'domain', 'main_url', 'repository_url', 'maintenance_plan_type',
                 'sla_priority', 'description', 'whm_account_ref', 'whm_server_id', 'whm_plan'
             ];
@@ -526,10 +526,11 @@ try {
             } else {
                 $pdo->beginTransaction();
                 try {
-                    $stmt = $pdo->prepare("INSERT INTO projects (client_id, name, description, domain, start_date, due_date, lifecycle_status, main_url, repository_url, maintenance_plan_type, sla_priority, whm_account_ref, whm_server_id, whm_plan, plan_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+                    $stmt = $pdo->prepare("INSERT INTO projects (client_id, name, project_type, description, domain, start_date, due_date, lifecycle_status, main_url, repository_url, maintenance_plan_type, sla_priority, whm_account_ref, whm_server_id, whm_plan, plan_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
                     $stmt->execute([
                         $input['client_id'],
                         $input['name'],
+                        $input['project_type'] ?? 'WEBSITE',
                         $input['description'] ?? null,
                         $input['domain'] ?? null,
                         $input['start_date'] ?? null,

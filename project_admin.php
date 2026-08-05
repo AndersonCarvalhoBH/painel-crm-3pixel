@@ -252,7 +252,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
 
         <section class="bg-white rounded-xl border border-gray-200">
             <div class="border-b border-gray-200 px-4 py-3">
-                <div class="flex flex-wrap gap-2" id="projectTabs">
+                <div class="tabs-scrollable gap-2" id="projectTabs">
                     <?php 
                     $tabsDefinition = [
                         'overview' => 'Visao geral',
@@ -294,6 +294,17 @@ include __DIR__ . '/partials/admin_layout_start.php';
                             <label class="block text-sm font-medium text-gray-700 mb-1">Nome do projeto</label>
                             <input type="text" id="projectName" class="w-full px-3 py-2 border border-gray-300 rounded-lg" value="<?= htmlspecialchars($project['name'] ?? '') ?>" required>
                         </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Tipo de Projeto</label>
+                            <select id="projectTypeSelect" onchange="toggleWebFieldsByType()" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                <?php $currentType = $project['project_type'] ?? 'WEBSITE'; ?>
+                                <option value="WEBSITE" <?= $currentType === 'WEBSITE' ? 'selected' : '' ?>>Site / Sistema Web</option>
+                                <option value="REVISTA" <?= $currentType === 'REVISTA' ? 'selected' : '' ?>>Revista</option>
+                                <option value="GRAFICO" <?= $currentType === 'GRAFICO' ? 'selected' : '' ?>>Projeto Grafico</option>
+                                <option value="OUTRO" <?= $currentType === 'OUTRO' ? 'selected' : '' ?>>Outro</option>
+                            </select>
+                            <p class="text-xs text-gray-500 mt-1">Projetos que nao sao site/sistema web nao precisam de dominio, URL, repositorio nem hospedagem WHM.</p>
+                        </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
                             <select id="projectStatus" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
@@ -321,15 +332,15 @@ include __DIR__ . '/partials/admin_layout_start.php';
                             <label class="block text-sm font-medium text-gray-700 mb-1">Prazo</label>
                             <input type="date" id="projectDueDate" class="w-full px-3 py-2 border border-gray-300 rounded-lg" value="<?= htmlspecialchars($project['due_date'] ?? '') ?>">
                         </div>
-                        <div>
+                        <div class="web-only-field">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Dominio</label>
                             <input type="text" id="projectDomain" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="ex: meusite.com.br" value="<?= htmlspecialchars($project['domain'] ?? '') ?>">
                         </div>
-                        <div>
+                        <div class="web-only-field">
                             <label class="block text-sm font-medium text-gray-700 mb-1">URL principal</label>
                             <input type="url" id="projectMainUrl" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="https://site.com.br" value="<?= htmlspecialchars($project['main_url'] ?? '') ?>">
                         </div>
-                        <div>
+                        <div class="web-only-field">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Repositorio</label>
                             <input type="url" id="projectRepository" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="https://github.com/..." value="<?= htmlspecialchars($project['repository_url'] ?? '') ?>">
                         </div>
@@ -355,7 +366,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
                             <label class="block text-sm font-medium text-gray-700 mb-1">Descricao</label>
                             <textarea id="projectDescription" rows="4" class="w-full px-3 py-2 border border-gray-300 rounded-lg"><?= htmlspecialchars($project['description'] ?? '') ?></textarea>
                         </div>
-                        <div class="md:col-span-2 border-t border-gray-200 pt-4 mt-2">
+                        <div class="md:col-span-2 border-t border-gray-200 pt-4 mt-2 web-only-field">
                             <h3 class="text-sm font-semibold text-gray-900 mb-3">WHM / Hosting</h3>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
@@ -790,7 +801,8 @@ include __DIR__ . '/partials/admin_layout_start.php';
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Arquivo PDF <span class="text-red-500">*</span></label>
-                                <input type="file" id="invoiceFile" accept=".pdf" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                                <input type="file" id="invoiceFile" accept=".pdf" required onchange="autoParsePdfInvoice(this, false)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                                <div id="pdfParseStatus" class="hidden"></div>
                             </div>
                             <div class="md:col-span-2">
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Observações</label>
@@ -1054,7 +1066,8 @@ include __DIR__ . '/partials/admin_layout_start.php';
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">Arquivo PDF <span class="text-gray-400 text-xs">(Opcional)</span></label>
-                        <input type="file" id="editInvoiceFile" accept=".pdf" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <input type="file" id="editInvoiceFile" accept=".pdf" onchange="autoParsePdfInvoice(this, true)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <div id="editPdfParseStatus" class="hidden"></div>
                         <p class="text-xs text-gray-500 mt-1">Deixe em branco para manter o arquivo atual.</p>
                     </div>
                 </div>
@@ -1365,6 +1378,16 @@ include __DIR__ . '/partials/admin_layout_start.php';
         }
     }
 
+    // Tipos de projeto que nao sao site/sistema web nao precisam de dominio/URL/repositorio/WHM.
+    function toggleWebFieldsByType() {
+        const select = document.getElementById('projectTypeSelect');
+        const isWeb = !select || select.value === 'WEBSITE';
+        document.querySelectorAll('#projectOverviewForm .web-only-field').forEach((el) => {
+            el.classList.toggle('hidden', !isWeb);
+        });
+    }
+    toggleWebFieldsByType();
+
     async function saveProjectOverview(event) {
         event.preventDefault();
         const members = Array.from(document.getElementById('projectMembers')?.selectedOptions || [])
@@ -1373,6 +1396,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
         const payload = {
             id: projectId,
             name: document.getElementById('projectName')?.value.trim(),
+            project_type: document.getElementById('projectTypeSelect')?.value || 'WEBSITE',
             status: document.getElementById('projectStatus')?.value,
             lifecycle_status: document.getElementById('projectLifecycle')?.value,
             start_date: document.getElementById('projectStartDate')?.value || null,
