@@ -251,7 +251,24 @@ try {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
 </head>
-<body class="h-screen flex overflow-hidden">
+<body class="<?= !empty($_SESSION['_impersonating']) ? 'pt-10' : '' ?> h-screen flex overflow-hidden">
+
+<?php if (!empty($_SESSION['_impersonating'])): ?>
+<!-- ▌▌▌ BANNER DE IMPERSONAÇÃO ▌▌▌ -->
+<div id="impersonation-bar" style="position:fixed;top:0;left:0;right:0;z-index:99999;background:linear-gradient(90deg,#7c3aed,#4f46e5);color:#fff;font-size:13px;font-family:sans-serif;display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:40px;box-shadow:0 2px 12px rgba(79,70,229,.5);">
+    <div style="display:flex;align-items:center;gap:10px;">
+        <span style="background:rgba(255,255,255,.2);border-radius:6px;padding:3px 8px;font-weight:700;letter-spacing:.5px;font-size:11px;">👁 MODO VISUALIZAÇÃO</span>
+        <span>Você está vendo o painel como <strong><?= htmlspecialchars($_SESSION['client_name'] ?? '') ?></strong> &mdash; logado como <strong><?= htmlspecialchars($_SESSION['_impersonated_by'] ?? 'Admin') ?></strong></span>
+    </div>
+    <a href="admin_impersonate.php?stop=1"
+       style="background:rgba(255,255,255,.2);color:#fff;text-decoration:none;font-weight:700;padding:5px 14px;border-radius:8px;font-size:12px;border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;gap:6px;white-space:nowrap;"
+       title="Voltar ao painel de admin">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Sair da visualização
+    </a>
+</div>
+<?php endif; ?>
+
     <style>
         .max-w-7xl {
             max-width: 100rem;

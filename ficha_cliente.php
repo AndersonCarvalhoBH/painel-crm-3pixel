@@ -215,24 +215,37 @@ try {
     $asaasCustomerId = $client['asaas_customer_id'] ?? $client['asaas_id'] ?? null;
 
     if (!empty($asaasCustomerId) && !empty($apiKey)) {
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, "{$asaasBaseUrl}/payments?customer={$asaasCustomerId}&limit=10");
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, [
-            'access_token: ' . $apiKey,
-            'Content-Type: application/json'
-        ]);
-        
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        
-        if ($httpCode === 200) {
-            $paymentsData = json_decode($response, true);
-            $payments = $paymentsData['data'] ?? [];
+        $allPayments = [];
+        $offset = 0;
+        $limit = 100;
+        do {
+            $ch = curl_init();
+            curl_setopt($ch, CURLOPT_URL, "{$asaasBaseUrl}/payments?customer={$asaasCustomerId}&limit={$limit}&offset={$offset}&sort=dueDate&order=desc");
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                'access_token: ' . $apiKey,
+                'Content-Type: application/json'
+            ]);
             
-            // Buscar notes locais
-            if (!empty($payments)) {
+            $response = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            
+            if ($httpCode === 200) {
+                $paymentsData = json_decode($response, true);
+                $batch = $paymentsData['data'] ?? [];
+                $allPayments = array_merge($allPayments, $batch);
+                $hasMore = $paymentsData['hasMore'] ?? false;
+                $offset += $limit;
+            } else {
+                $hasMore = false;
+            }
+        } while ($hasMore);
+        
+        $payments = $allPayments;
+        
+        // Buscar notes locais
+        if (!empty($payments)) {
                 $paymentIds = array_column($payments, 'id');
                 $placeholders = implode(',', array_fill(0, count($paymentIds), '?'));
                 try {
@@ -267,6 +280,76 @@ try {
                 }
             }
         }
+
+    // Buscar pagamentos manuais / PIX cadastrados localmente
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS manual_payments (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            asaas_payment_id VARCHAR(50) NULL,
+            asaas_customer_id VARCHAR(50) NULL,
+            client_id INT NULL,
+            charge_id INT NULL,
+            client_name VARCHAR(200) NOT NULL,
+            client_email VARCHAR(200) NULL,
+            client_document VARCHAR(20) NULL,
+            description VARCHAR(500) NULL,
+            billing_type VARCHAR(50) NULL,
+            original_value DECIMAL(10,2) NOT NULL,
+            paid_value DECIMAL(10,2) NOT NULL,
+            due_date DATE NULL,
+            paid_at DATETIME NULL,
+            payment_method VARCHAR(50) DEFAULT 'PIX_DIRETO',
+            status VARCHAR(20) DEFAULT 'RECEIVED',
+            notes TEXT NULL,
+            receipt_url VARCHAR(500) NULL,
+            asaas_deleted TINYINT(1) DEFAULT 0,
+            created_by INT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_asaas_payment (asaas_payment_id),
+            INDEX idx_client (client_id),
+            INDEX idx_paid_at (paid_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        
+        $sqlManual = "SELECT * FROM manual_payments WHERE client_id = ?";
+        $paramsManual = [$clientId];
+        if (!empty($asaasCustomerId)) {
+            $sqlManual .= " OR (asaas_customer_id = ? AND asaas_customer_id IS NOT NULL AND asaas_customer_id <> '')";
+            $paramsManual[] = $asaasCustomerId;
+        }
+        $sqlManual .= " ORDER BY due_date DESC, id DESC";
+        $stmtM = $pdo->prepare($sqlManual);
+        $stmtM->execute($paramsManual);
+        $manualRows = $stmtM->fetchAll(PDO::FETCH_ASSOC);
+
+        $existingAsaasIds = array_column($payments, 'id');
+        foreach ($manualRows as $mr) {
+            if (!empty($mr['asaas_payment_id']) && in_array($mr['asaas_payment_id'], $existingAsaasIds)) {
+                continue;
+            }
+            $payments[] = [
+                'id' => 'PIX-' . $mr['id'],
+                'manual_id' => $mr['id'],
+                'is_manual' => true,
+                'origin' => 'manual',
+                'description' => $mr['description'] ?: 'Pagamento PIX Direto',
+                'value' => (float)($mr['paid_value'] > 0 ? $mr['paid_value'] : $mr['original_value']),
+                'dueDate' => $mr['due_date'] ?: ($mr['paid_at'] ? substr($mr['paid_at'], 0, 10) : date('Y-m-d')),
+                'paidAt' => $mr['paid_at'],
+                'status' => $mr['status'] ?: 'RECEIVED',
+                'billingType' => $mr['payment_method'] ?: 'PIX_DIRETO',
+                'local_note' => $mr['notes'] ?? '',
+                'receipt_url' => $mr['receipt_url'] ?? ''
+            ];
+        }
+        
+        usort($payments, function($a, $b) {
+            $dA = strtotime($a['dueDate'] ?? $a['paidAt'] ?? '1970-01-01');
+            $dB = strtotime($b['dueDate'] ?? $b['paidAt'] ?? '1970-01-01');
+            return $dB - $dA;
+        });
+
+    } catch (Exception $e) {
+        // Ignora falha de tabela local
     }
     
     // Buscar usuarios (contatos) do cliente
@@ -664,46 +747,64 @@ include __DIR__ . '/partials/admin_layout_start.php';
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery.mask/1.14.16/jquery.mask.min.js"></script>
     <div class="min-h-screen">
         <!-- Header -->
-        <header class="bg-white border-b border-gray-200 px-8 py-4">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-4">
-                    <a href="admin.php?section=clientes" class="text-gray-600 hover:text-gray-900">
-                        <i class="fas fa-arrow-left mr-2"></i>Voltar
+        <header class="bg-white border-b border-gray-200 px-4 md:px-8 py-3.5 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <!-- Título e Voltar -->
+                <div class="flex items-center gap-3 min-w-0">
+                    <a href="todos_clientes" class="inline-flex items-center justify-center w-9 h-9 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl transition shrink-0" title="Voltar para Clientes">
+                        <i class="fas fa-arrow-left text-sm"></i>
                     </a>
-                    <div>
-                        <h1 class="text-2xl font-bold text-gray-900">Ficha do Cliente</h1>
-                        <p class="text-sm text-gray-500 mt-1">Gerenciamento completo do cliente</p>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-lg md:text-2xl font-extrabold text-gray-900 truncate tracking-tight">Ficha do Cliente</h1>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 truncate max-w-[180px]">
+                                <?= htmlspecialchars($client['name'] ?? '') ?>
+                            </span>
+                        </div>
+                        <p class="text-xs text-gray-500 font-medium truncate">Gerenciamento completo do cliente</p>
                     </div>
                 </div>
-                <div class="flex items-center space-x-4">
+
+                <!-- Botões de Ação Otimizados -->
+                <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 shrink-0">
                     <?php if (!empty($client['user_id'])): ?>
-                        <button onclick="resetPassword()" class="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition text-sm font-medium">
-                            <i class="fas fa-key mr-2"></i>Resetar Senha
+                        <!-- Impersonação -->
+                        <a href="admin_impersonate.php?client_id=<?= (int)$clientId ?>"
+                           onclick="return confirm('Você vai acessar o painel como <?= addslashes(htmlspecialchars($client['name'])) ?>.\n\nUm banner aparecerá para lembrar que você está em modo de visualização.\n\nContinuar?')"
+                           class="h-9 px-3 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-xl transition-all text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap" title="Ver painel como este cliente">
+                            <i class="fas fa-eye text-xs"></i>
+                            <span>Ver como Cliente</span>
+                        </a>
+                        <button onclick="resetPassword()" class="h-9 px-3 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white rounded-xl transition-all text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap">
+                            <i class="fas fa-key text-xs"></i>
+                            <span>Resetar Senha</span>
                         </button>
                     <?php endif; ?>
-                    <button onclick="window.print()" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition text-sm font-medium">
-                        <i class="fas fa-print mr-2"></i>Imprimir
+                    <button onclick="window.print()" class="h-9 px-3 bg-slate-600 hover:bg-slate-700 active:bg-slate-800 text-white rounded-xl transition-all text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap">
+                        <i class="fas fa-print text-xs"></i>
+                        <span>Imprimir</span>
                     </button>
-                    <button onclick="openMeetScheduleForClient()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-sm font-bold flex items-center shadow-md">
-                        <i class="fab fa-google mr-2 text-white"></i>Agendar Meet
+                    <button onclick="openMeetScheduleForClient()" class="h-9 px-3 bg-red-600 hover:bg-red-700 active:bg-red-800 text-white rounded-xl transition-all text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap">
+                        <i class="fab fa-google text-xs"></i>
+                        <span>Agendar Meet</span>
                     </button>
                 </div>
             </div>
         </header>
 
         <?php if ($message): ?>
-            <div class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 mx-8 mt-4 rounded-lg">
+            <div class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 mx-4 md:mx-8 mt-4 rounded-lg">
                 <i class="fas fa-check-circle mr-2"></i><?= htmlspecialchars($message) ?>
             </div>
         <?php endif; ?>
 
         <?php if ($error): ?>
-            <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 mx-8 mt-4 rounded-lg">
+            <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 mx-4 md:mx-8 mt-4 rounded-lg">
                 <i class="fas fa-exclamation-circle mr-2"></i><?= htmlspecialchars($error) ?>
             </div>
         <?php endif; ?>
 
-        <div class="p-8">
+        <div class="p-4 md:p-8">
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- Coluna Principal -->
                 <div class="lg:col-span-2 space-y-6">
@@ -1022,13 +1123,14 @@ include __DIR__ . '/partials/admin_layout_start.php';
 
                     <!-- Projetos -->
                     <div class="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-                        <div class="flex items-center justify-between mb-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                             <div>
                                 <h2 class="text-lg font-semibold text-gray-900">Projetos do Cliente</h2>
-                                <p class="text-sm text-gray-500">Cada projeto soma no valor da assinatura</p>
+                                <p class="text-xs text-gray-500">Cada projeto soma no valor da assinatura</p>
                             </div>
-                            <button onclick="showModalNovoProjeto()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium">
-                                <i class="fas fa-plus mr-2"></i>Novo Projeto
+                            <button onclick="showModalNovoProjeto()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl transition text-xs font-semibold shrink-0 whitespace-nowrap self-start sm:self-auto flex items-center gap-1.5 shadow-sm">
+                                <i class="fas fa-plus"></i>
+                                <span>Novo Projeto</span>
                             </button>
                         </div>
                         <div class="mb-4 text-sm text-gray-600" id="projectsTotal">Total atual: carregando...</div>
@@ -1054,68 +1156,54 @@ include __DIR__ . '/partials/admin_layout_start.php';
 
                     <!-- Histórico de Pagamentos -->
                     <div class="bg-white rounded-xl border border-gray-200 p-6">
-                        <h2 class="text-lg font-semibold text-gray-900 mb-6">Histórico de Pagamentos</h2>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+                            <div>
+                                <h2 class="text-lg font-semibold text-gray-900">Histórico de Pagamentos</h2>
+                                <p class="text-xs text-gray-500 mt-0.5">Cobranças do Asaas e pagamentos manuais/PIX</p>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="text-xs text-gray-500 bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-xl">
+                                    Total: <?= count($payments) ?> registros
+                                </span>
+                                <button onclick="openModalNovoPagamentoManual()" class="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white rounded-xl transition text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+                                    <i class="fas fa-plus"></i>
+                                    <span>Registrar PIX / Manual</span>
+                                </button>
+                            </div>
+                        </div>
                         
-                        <?php if (empty($payments)): ?>
-                            <div class="text-center py-8 text-gray-500">
-                                <i class="fas fa-receipt text-3xl mb-2"></i>
-                                <p>Nenhum pagamento encontrado</p>
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead>
+                                    <tr class="border-b border-gray-200">
+                                        <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">ID</th>
+                                        <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Descrição</th>
+                                        <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Valor</th>
+                                        <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Vencimento</th>
+                                        <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Status</th>
+                                        <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="paymentsTableBody" class="divide-y divide-gray-200">
+                                    <tr>
+                                        <td colspan="6" class="py-6 text-center text-gray-500">Carregando pagamentos...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Paginação do Histórico -->
+                        <div id="paymentsPaginationControls" class="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4 pt-4 border-t border-gray-100">
+                            <div class="text-xs text-gray-500 font-medium" id="paymentsPaginationText">
+                                Exibindo pagamentos...
                             </div>
-                        <?php else: ?>
-                            <div class="overflow-x-auto">
-                                <table class="w-full">
-                                    <thead>
-                                        <tr class="border-b border-gray-200">
-                                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">ID</th>
-                                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Descrição</th>
-                                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Valor</th>
-                                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Vencimento</th>
-                                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Status</th>
-                                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase text-center">Ações</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-gray-200">
-                                        <?php foreach ($payments as $payment): ?>
-                                            <tr>
-                                                <td class="py-4 px-4 text-sm text-gray-600"><?= htmlspecialchars($payment['id']) ?></td>
-                                                <td class="py-4 px-4 text-sm text-gray-900">
-                                                    <?= htmlspecialchars($payment['description']) ?>
-                                                    <?php if (!empty($payment['local_note'])): ?>
-                                                        <div class="text-xs text-gray-500 mt-1 italic whitespace-pre-wrap"><i class="fas fa-sticky-note mr-1 text-gray-400"></i><?= htmlspecialchars($payment['local_note']) ?></div>
-                                                    <?php endif; ?>
-                                                </td>
-                                                <td class="py-4 px-4 text-sm text-gray-900">R$ <?= number_format($payment['value'], 2, ',', '.') ?></td>
-                                                <td class="py-4 px-4 text-sm text-gray-600"><?= date('d/m/Y', strtotime($payment['dueDate'])) ?></td>
-                                                <td class="py-4 px-4">
-                                                    <span class="px-2 py-1 <?=
-                                                        $payment['status'] === 'RECEIVED' ? 'bg-green-100 text-green-700' :
-                                                        ($payment['status'] === 'PENDING' ? 'bg-yellow-100 text-yellow-700' :
-                                                        ($payment['status'] === 'OVERDUE' ? 'bg-red-100 text-red-700' :
-                                                        'bg-gray-100 text-gray-700'))
-                                                    ?> rounded-full text-xs font-medium">
-                                                        <?= htmlspecialchars($payment['status']) ?>
-                                                    </span>
-                                                </td>
-                                                <td class="py-4 px-4 text-center">
-                                                    <?php if (!empty($payment['receipt_url'])): ?>
-                                                        <a href="<?= htmlspecialchars($payment['receipt_url']) ?>" target="_blank" class="text-gray-500 hover:text-green-600 transition p-2 rounded-full hover:bg-green-50 mr-1" title="Ver Comprovante">
-                                                            <i class="fas fa-file-invoice dollar-sign"></i>
-                                                        </a>
-                                                    <?php endif; ?>
-                                                    <button onclick="editPaymentNote('<?= htmlspecialchars($payment['id']) ?>', '<?= htmlspecialchars(addslashes($payment['local_note'] ?? '')) ?>', '<?= htmlspecialchars(addslashes($payment['receipt_url'] ?? '')) ?>')" class="text-gray-500 hover:text-blue-600 transition p-2 rounded-full hover:bg-blue-50" title="Editar Nota">
-                                                        <i class="fas fa-pen"></i>
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        <?php endforeach; ?>
-                                    </tbody>
-                                </table>
+                            <div class="flex items-center gap-1" id="paymentsPaginationButtons">
                             </div>
-                        <?php endif; ?>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Sidebar -->
+                <!-- Sidebar (Coluna 2) -->
                 <div class="space-y-6">
                     <!-- Status do Cliente -->
                     <div class="bg-white rounded-xl border border-gray-200 p-6">
@@ -1242,9 +1330,6 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         <?php endif; ?>
                     </div>
 
-
-
-
                     <!-- Agendamentos / Reuniões -->
                     <div class="bg-white rounded-xl border border-gray-200 p-6">
                         <div class="flex items-center justify-between mb-4">
@@ -1255,6 +1340,37 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         </div>
                         <div id="clientMeetingsList" class="space-y-4">
                             <div class="text-center py-4 text-gray-400 text-xs">Carregando agendamentos...</div>
+                        </div>
+                    </div>
+
+                    <!-- SEÇÃO DE DOCUMENTOS (CONTRATOS, PROPOSTAS E CHECKLISTS) -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-6">
+                        <div class="mb-4">
+                            <h3 class="text-base font-bold text-gray-900">Documentos</h3>
+                            <p class="text-xs text-gray-500">Contratos, propostas e checklists</p>
+                            
+                            <div class="flex flex-wrap gap-2 mt-3">
+                                <button onclick="openClientDocModal('CONTRACT')" class="px-2.5 py-1.5 bg-blue-50 text-blue-700 border border-blue-100 rounded-xl hover:bg-blue-100 transition text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1">
+                                    <i class="fas fa-file-contract text-blue-600"></i>
+                                    <span>Contrato</span>
+                                </button>
+                                <button onclick="openClientDocModal('PROPOSAL')" class="px-2.5 py-1.5 bg-purple-50 text-purple-700 border border-purple-100 rounded-xl hover:bg-purple-100 transition text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1">
+                                    <i class="fas fa-file-invoice-dollar text-purple-600"></i>
+                                    <span>Proposta</span>
+                                </button>
+                                <button onclick="openClientDocModal('CHECKLIST')" class="px-2.5 py-1.5 bg-green-50 text-green-700 border border-green-100 rounded-xl hover:bg-green-100 transition text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1">
+                                    <i class="fas fa-tasks text-green-600"></i>
+                                    <span>Checklist</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Lista de Documentos -->
+                        <div id="documentsList" class="space-y-3">
+                            <div class="text-center py-6 text-gray-400">
+                                <i class="fas fa-spinner fa-spin text-xl"></i>
+                                <p class="mt-2 text-xs">Carregando documentos...</p>
+                            </div>
                         </div>
                     </div>
 
@@ -1270,35 +1386,6 @@ include __DIR__ . '/partials/admin_layout_start.php';
                             <button onclick="sendEmail()" class="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition text-sm font-medium">
                                 <i class="fas fa-envelope mr-2"></i>Enviar E-mail
                             </button>
-                        </div>
-                    </div>
-
-                    <!-- SEÇÃO DE DOCUMENTOS (CONTRATOS E PROPOSTAS) -->
-                    <div class="bg-white rounded-xl border border-gray-200 p-6 mt-6">
-                        <div class="flex items-center justify-between mb-4">
-                            <div>
-                                <h3 class="text-lg font-semibold text-gray-900">Documentos (Contratos, Propostas & Checklists)</h3>
-                                <p class="text-sm text-gray-500">Gerencie contratos, propostas comerciais e checklists</p>
-                            </div>
-                            <div class="flex gap-2">
-                                <button onclick="openClientDocModal('CONTRACT')" class="px-3 py-1.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition text-sm font-medium">
-                                    <i class="fas fa-file-contract mr-1"></i>Novo Contrato
-                                </button>
-                                <button onclick="openClientDocModal('PROPOSAL')" class="px-3 py-1.5 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 transition text-sm font-medium">
-                                    <i class="fas fa-file-invoice-dollar mr-1"></i>Nova Proposta
-                                </button>
-                                <button onclick="openClientDocModal('CHECKLIST')" class="px-3 py-1.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 transition text-sm font-medium">
-                                    <i class="fas fa-tasks mr-1"></i>Novo Checklist
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Lista de Documentos -->
-                        <div id="documentsList" class="space-y-3">
-                            <div class="text-center py-8 text-gray-400">
-                                <i class="fas fa-spinner fa-spin text-2xl"></i>
-                                <p class="mt-2 text-sm">Carregando documentos...</p>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -4003,6 +4090,267 @@ function loadWhmPackages() {
                 }
             });
         }
+
+        // --- PAGINAÇÃO DINÂMICA DO HISTÓRICO DE PAGAMENTOS ---
+        const rawPaymentsData = <?= json_encode(array_values($payments), JSON_UNESCAPED_UNICODE) ?>;
+        let currentPmtPage = 1;
+        const pmtPerPage = 5;
+
+        function renderFichaPaymentsTable(page = 1) {
+            currentPmtPage = page;
+            const tbody = document.getElementById('paymentsTableBody');
+            const info = document.getElementById('paymentsPaginationText');
+            const nav = document.getElementById('paymentsPaginationButtons');
+            if (!tbody) return;
+
+            if (!rawPaymentsData || rawPaymentsData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-gray-400"><i class="fas fa-receipt text-3xl mb-2"></i><p>Nenhum pagamento encontrado</p></td></tr>`;
+                if (info) info.innerText = '0 pagamentos';
+                if (nav) nav.innerHTML = '';
+                return;
+            }
+
+            const total = rawPaymentsData.length;
+            const totalPages = Math.ceil(total / pmtPerPage);
+            if (currentPmtPage < 1) currentPmtPage = 1;
+            if (currentPmtPage > totalPages) currentPmtPage = totalPages;
+
+            const start = (currentPmtPage - 1) * pmtPerPage;
+            const end = Math.min(start + pmtPerPage, total);
+            const pageItems = rawPaymentsData.slice(start, end);
+
+            let html = '';
+            pageItems.forEach(payment => {
+                const statusClass = payment.status === 'RECEIVED' ? 'bg-green-100 text-green-700' :
+                                    (payment.status === 'PENDING' ? 'bg-yellow-100 text-yellow-700' :
+                                    (payment.status === 'OVERDUE' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'));
+                
+                const statusLabel = payment.status === 'RECEIVED' ? 'Pago' :
+                                    (payment.status === 'PENDING' ? 'Pendente' :
+                                    (payment.status === 'OVERDUE' ? 'Vencido' : payment.status));
+
+                const valFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(payment.value || 0);
+                let dueFmt = payment.dueDate || '-';
+                if (dueFmt.includes('-')) {
+                    const parts = dueFmt.split('T')[0].split('-');
+                    if (parts.length === 3) dueFmt = `${parts[2]}/${parts[1]}/${parts[0]}`;
+                }
+
+                let originBadge = '';
+                if (payment.is_manual) {
+                    originBadge = `<span class="px-2 py-0.5 bg-purple-100 text-purple-700 rounded text-[10px] font-bold uppercase tracking-wide mr-1.5 inline-block"><i class="fas fa-wallet mr-1"></i>PIX / Manual</span>`;
+                }
+
+                let receiptBtn = '';
+                if (payment.receipt_url) {
+                    receiptBtn = `<a href="${payment.receipt_url}" target="_blank" class="text-gray-500 hover:text-green-600 transition p-2 rounded-full hover:bg-green-50 mr-1" title="Ver Comprovante"><i class="fas fa-file-invoice dollar-sign"></i></a>`;
+                }
+
+                let deleteBtn = '';
+                if (payment.is_manual && payment.manual_id) {
+                    deleteBtn = `<button onclick="deleteManualPayment(${payment.manual_id})" class="text-gray-400 hover:text-red-600 transition p-2 rounded-full hover:bg-red-50 ml-1" title="Excluir Pagamento Manual"><i class="fas fa-trash"></i></button>`;
+                }
+
+                let noteDiv = '';
+                if (payment.local_note) {
+                    noteDiv = `<div class="text-xs text-gray-500 mt-1 italic whitespace-pre-wrap"><i class="fas fa-sticky-note mr-1 text-gray-400"></i>${payment.local_note}</div>`;
+                }
+
+                html += `
+                    <tr class="hover:bg-gray-50 transition-colors">
+                        <td class="py-3.5 px-4 text-xs font-mono text-gray-600">${payment.id || ''}</td>
+                        <td class="py-3.5 px-4 text-sm text-gray-900 font-medium">
+                            ${originBadge}${payment.description || 'Cobrança'}
+                            ${noteDiv}
+                        </td>
+                        <td class="py-3.5 px-4 text-sm text-gray-900 font-semibold">${valFmt}</td>
+                        <td class="py-3.5 px-4 text-xs text-gray-600">${dueFmt}</td>
+                        <td class="py-3.5 px-4">
+                            <span class="px-2.5 py-1 ${statusClass} rounded-full text-xs font-semibold">
+                                ${statusLabel}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-center">
+                            ${receiptBtn}
+                            ${payment.is_manual ? '' : `<button onclick="editPaymentNote('${payment.id}', '${(payment.local_note || '').replace(/'/g, "\\'")}', '${(payment.receipt_url || '').replace(/'/g, "\\'")}')" class="text-gray-500 hover:text-blue-600 transition p-2 rounded-full hover:bg-blue-50" title="Editar Nota"><i class="fas fa-pen"></i></button>`}
+                            ${deleteBtn}
+                        </td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+
+            if (info) {
+                info.innerText = `Mostrando ${start + 1} a ${end} de ${total} pagamentos`;
+            }
+
+            if (nav) {
+                let navHtml = '';
+                navHtml += `<button onclick="renderFichaPaymentsTable(${currentPmtPage - 1})" ${currentPmtPage === 1 ? 'disabled class="px-2.5 py-1 text-xs rounded-lg border border-gray-200 text-gray-300 cursor-not-allowed"' : 'class="px-2.5 py-1 text-xs rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition"'}>Anterior</button>`;
+
+                for (let p = 1; p <= totalPages; p++) {
+                    if (p === 1 || p === totalPages || (p >= currentPmtPage - 1 && p <= currentPmtPage + 1)) {
+                        if (p === currentPmtPage) {
+                            navHtml += `<button class="px-3 py-1 text-xs rounded-lg bg-blue-600 text-white font-semibold shadow-sm">${p}</button>`;
+                        } else {
+                            navHtml += `<button onclick="renderFichaPaymentsTable(${p})" class="px-3 py-1 text-xs rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition">${p}</button>`;
+                        }
+                    } else if (p === currentPmtPage - 2 || p === currentPmtPage + 2) {
+                        navHtml += `<span class="px-1 text-xs text-gray-400">...</span>`;
+                    }
+                }
+
+                navHtml += `<button onclick="renderFichaPaymentsTable(${currentPmtPage + 1})" ${currentPmtPage === totalPages ? 'disabled class="px-2.5 py-1 text-xs rounded-lg border border-gray-200 text-gray-300 cursor-not-allowed"' : 'class="px-2.5 py-1 text-xs rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition"'}>Próximo</button>`;
+
+                nav.innerHTML = navHtml;
+            }
+        }
+
+        function openModalNovoPagamentoManual() {
+            const today = new Date().toISOString().split('T')[0];
+            Swal.fire({
+                title: 'Registrar Pagamento PIX / Manual',
+                html: `
+                    <div style="text-align: left; font-size: 13px;" class="space-y-3">
+                        <div style="margin-bottom: 10px;">
+                            <label style="display:block; font-weight:600; color:#374151; margin-bottom:4px;">Descrição do Pagamento *</label>
+                            <input id="swal-manual-desc" class="swal2-input" style="margin:0; width:100%; font-size:14px; padding:8px 12px; border-radius:8px;" placeholder="Ex: Mensalidade PIX Banco Santander">
+                        </div>
+                        <div style="display:flex; gap:10px; margin-bottom: 10px;">
+                            <div style="flex:1;">
+                                <label style="display:block; font-weight:600; color:#374151; margin-bottom:4px;">Valor (R$) *</label>
+                                <input id="swal-manual-val" class="swal2-input" style="margin:0; width:100%; font-size:14px; padding:8px 12px; border-radius:8px;" placeholder="569,90">
+                            </div>
+                            <div style="flex:1;">
+                                <label style="display:block; font-weight:600; color:#374151; margin-bottom:4px;">Vencimento / Data *</label>
+                                <input type="date" id="swal-manual-date" value="${today}" class="swal2-input" style="margin:0; width:100%; font-size:14px; padding:8px 12px; border-radius:8px;">
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:10px; margin-bottom: 10px;">
+                            <div style="flex:1;">
+                                <label style="display:block; font-weight:600; color:#374151; margin-bottom:4px;">Forma de Pagamento</label>
+                                <select id="swal-manual-method" class="swal2-select" style="margin:0; width:100%; font-size:14px; padding:8px; border-radius:8px;">
+                                    <option value="PIX_DIRETO">PIX Direto (Outra Conta)</option>
+                                    <option value="TRANSFERENCIA">Transferência Bancária</option>
+                                    <option value="DINHEIRO">Dinheiro / Presencial</option>
+                                    <option value="DEPOSITO">Depósito Bancário</option>
+                                    <option value="OUTRO">Outro</option>
+                                </select>
+                            </div>
+                            <div style="flex:1;">
+                                <label style="display:block; font-weight:600; color:#374151; margin-bottom:4px;">Status</label>
+                                <select id="swal-manual-status" class="swal2-select" style="margin:0; width:100%; font-size:14px; padding:8px; border-radius:8px;">
+                                    <option value="RECEIVED">Pago / Confirmado</option>
+                                    <option value="PENDING">Pendente / A Receber</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 10px;">
+                            <label style="display:block; font-weight:600; color:#374151; margin-bottom:4px;">Comprovante (opcional)</label>
+                            <input type="file" id="swal-manual-receipt" class="swal2-file" style="margin:0; width:100%; padding:8px; border:1px solid #d1d5db; border-radius:8px;" accept="image/*,application/pdf">
+                        </div>
+                        <div>
+                            <label style="display:block; font-weight:600; color:#374151; margin-bottom:4px;">Observações / Anotações</label>
+                            <textarea id="swal-manual-notes" class="swal2-textarea" style="margin:0; width:100%; height:60px; font-size:13px; padding:8px; border-radius:8px;" placeholder="Detalhes da transação..."></textarea>
+                        </div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonText: 'Salvar Pagamento',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    const desc = document.getElementById('swal-manual-desc').value.trim();
+                    const val = document.getElementById('swal-manual-val').value.trim();
+                    const date = document.getElementById('swal-manual-date').value;
+                    if (!desc || !val) {
+                        Swal.showValidationMessage('Por favor, informe a descrição e o valor.');
+                        return false;
+                    }
+                    return {
+                        desc: desc,
+                        val: val,
+                        date: date,
+                        method: document.getElementById('swal-manual-method').value,
+                        status: document.getElementById('swal-manual-status').value,
+                        receipt: document.getElementById('swal-manual-receipt').files[0],
+                        notes: document.getElementById('swal-manual-notes').value.trim()
+                    };
+                }
+            }).then((res) => {
+                if (res.isConfirmed && res.value) {
+                    const v = res.value;
+                    const formData = new FormData();
+                    formData.append('client_id', CLIENT_ID);
+                    formData.append('description', v.desc);
+                    formData.append('value', v.val);
+                    formData.append('due_date', v.date);
+                    formData.append('payment_method', v.method);
+                    formData.append('status', v.status);
+                    formData.append('notes', v.notes);
+                    if (v.receipt) formData.append('receipt', v.receipt);
+
+                    Swal.fire({ title: 'Salvando pagamento...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+                    fetch('api_financeiro.php?action=create_manual_client_payment', {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.fire('Registrado!', data.message, 'success').then(() => location.reload());
+                        } else {
+                            Swal.fire('Erro', data.message || 'Erro ao registrar pagamento.', 'error');
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        Swal.fire('Erro', 'Falha na comunicação com o servidor.', 'error');
+                    });
+                }
+            });
+        }
+
+        function deleteManualPayment(manualId) {
+            Swal.fire({
+                title: 'Excluir Pagamento Manual?',
+                text: 'Esta ação não poderá ser desfeita.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Sim, excluir',
+                cancelButtonText: 'Cancelar'
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    const formData = new FormData();
+                    formData.append('id', manualId);
+
+                    Swal.fire({ title: 'Removendo...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+                    fetch('api_financeiro.php?action=delete_manual_client_payment', {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.fire('Excluído!', data.message, 'success').then(() => location.reload());
+                        } else {
+                            Swal.fire('Erro', data.message || 'Erro ao excluir.', 'error');
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        Swal.fire('Erro', 'Falha ao conectar com o servidor.', 'error');
+                    });
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderFichaPaymentsTable(1);
+        });
     </script>
     <?php include __DIR__ . '/partials/modal_schedule_meeting.php'; ?>
 <?php include __DIR__ . '/partials/admin_layout_end.php'; ?>
