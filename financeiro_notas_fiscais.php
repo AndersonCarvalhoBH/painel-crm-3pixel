@@ -15,15 +15,21 @@ if (!userHasPermission('financeiro')) {
 $pageTitle = 'Notas Fiscais';
 $activeMenu = 'financeiro';
 include __DIR__ . '/partials/admin_layout_start.php';
-
 $anoAtual = date('Y');
 $anoInicio = $anoAtual . '-01-01';
 $anoFim    = $anoAtual . '-12-31';
 
+$minAno = 2018;
 try {
     $pdo = Database::getInstance()->getConnection();
     $stmt = $pdo->query("SELECT id, name FROM clients ORDER BY name ASC");
     $clients = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $stmtMin = $pdo->query("SELECT MIN(YEAR(COALESCE(issue_date, upload_date, created_at))) FROM project_invoices WHERE issue_date IS NOT NULL OR upload_date IS NOT NULL OR created_at IS NOT NULL");
+    $dbMin = (int)$stmtMin->fetchColumn();
+    if ($dbMin >= 2000 && $dbMin <= (int)$anoAtual) {
+        $minAno = min($minAno, $dbMin);
+    }
 } catch (Exception $e) {
     $clients = [];
 }
@@ -79,11 +85,13 @@ try {
             <div class="flex flex-col gap-1">
                 <label class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Ano</label>
                 <select id="filtroAno" onchange="onAnoChange()" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent">
-                    <?php for ($y = (int)$anoAtual; $y >= 2024; $y--): ?>
+                    <option value="all">Todos os Anos</option>
+                    <?php for ($y = (int)$anoAtual; $y >= $minAno; $y--): ?>
                         <option value="<?= $y ?>" <?= $y == $anoAtual ? 'selected' : '' ?>><?= $y ?></option>
                     <?php endfor; ?>
                 </select>
             </div>
+
 
             <!-- Filtro Data Início -->
             <div class="flex flex-col gap-1">
@@ -350,18 +358,27 @@ var MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','
 
 function onAnoChange() {
     var ano = document.getElementById('filtroAno').value;
-    document.getElementById('filtroInicio').value = ano + '-01-01';
-    document.getElementById('filtroFim').value    = ano + '-12-31';
-    gerarBotoesMeses(ano);
+    var anoAtual = new Date().getFullYear();
+    if (ano === 'all') {
+        document.getElementById('filtroInicio').value = '2010-01-01';
+        document.getElementById('filtroFim').value    = anoAtual + '-12-31';
+        gerarBotoesMeses(anoAtual);
+    } else {
+        document.getElementById('filtroInicio').value = ano + '-01-01';
+        document.getElementById('filtroFim').value    = ano + '-12-31';
+        gerarBotoesMeses(ano);
+    }
     carregarNotas();
 }
 
 function filtrarMes(ano, mes) {
+    var anoSel = document.getElementById('filtroAno').value;
+    var targetAno = (anoSel === 'all') ? new Date().getFullYear() : parseInt(ano);
     var mm   = mes < 10 ? '0' + mes : String(mes);
-    var dias = new Date(parseInt(ano), mes, 0).getDate();
+    var dias = new Date(targetAno, mes, 0).getDate();
     var dd   = dias < 10 ? '0' + dias : String(dias);
-    document.getElementById('filtroInicio').value = ano + '-' + mm + '-01';
-    document.getElementById('filtroFim').value    = ano + '-' + mm + '-' + dd;
+    document.getElementById('filtroInicio').value = targetAno + '-' + mm + '-01';
+    document.getElementById('filtroFim').value    = targetAno + '-' + mm + '-' + dd;
     // Highlight ativo
     document.querySelectorAll('.mes-btn').forEach(function(b) {
         b.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
@@ -374,6 +391,7 @@ function filtrarMes(ano, mes) {
 function gerarBotoesMeses(ano) {
     var container = document.getElementById('mesesBotoes');
     container.innerHTML = '';
+    var targetAno = (ano === 'all') ? new Date().getFullYear() : ano;
 
     // Botão "Ano todo"
     var btnAll = document.createElement('button');
@@ -382,8 +400,14 @@ function gerarBotoesMeses(ano) {
     btnAll.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-purple-600 bg-purple-600 text-white transition-colors';
     btnAll.textContent = 'Ano todo';
     btnAll.onclick = function() {
-        document.getElementById('filtroInicio').value = ano + '-01-01';
-        document.getElementById('filtroFim').value    = ano + '-12-31';
+        var anoSel = document.getElementById('filtroAno').value;
+        if (anoSel === 'all') {
+            document.getElementById('filtroInicio').value = '2010-01-01';
+            document.getElementById('filtroFim').value    = new Date().getFullYear() + '-12-31';
+        } else {
+            document.getElementById('filtroInicio').value = targetAno + '-01-01';
+            document.getElementById('filtroFim').value    = targetAno + '-12-31';
+        }
         document.querySelectorAll('.mes-btn').forEach(function(b) {
             b.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
         });
@@ -399,16 +423,17 @@ function gerarBotoesMeses(ano) {
             btn.id   = 'mes-btn-' + mes;
             btn.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
             btn.textContent = MESES[mes - 1];
-            btn.onclick = function() { filtrarMes(ano, mes); };
+            btn.onclick = function() { filtrarMes(targetAno, mes); };
             container.appendChild(btn);
         })(m);
     }
 }
 
 function limparFiltros() {
-    var ano = document.getElementById('filtroAno').value;
-    document.getElementById('filtroInicio').value  = ano + '-01-01';
-    document.getElementById('filtroFim').value     = ano + '-12-31';
+    var anoAtual = new Date().getFullYear();
+    document.getElementById('filtroAno').value     = anoAtual;
+    document.getElementById('filtroInicio').value  = anoAtual + '-01-01';
+    document.getElementById('filtroFim').value     = anoAtual + '-12-31';
     document.getElementById('filtroCliente').value = '';
     document.querySelectorAll('.mes-btn').forEach(function(b) {
         b.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
@@ -417,6 +442,7 @@ function limparFiltros() {
     if (btnAll) btnAll.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-purple-600 bg-purple-600 text-white transition-colors';
     carregarNotas();
 }
+
 
 // ─── Ações ─────────────────────────────────────────────────
 function excluirNota(id, btn) {
