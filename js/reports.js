@@ -17,6 +17,7 @@ class ReportsModule {
 
     init() {
         this.bindEvents();
+        this.setupTypeTabs();
         this.setupPeriodPreset();
         this.loadInitialReport();
     }
@@ -24,23 +25,30 @@ class ReportsModule {
     bindEvents() {
         // Inicializar Tom Select Principal (Tipo Relatorio)
         if (window.TomSelect && document.getElementById('relatorioTipo')) {
-            new TomSelect('#relatorioTipo', {
+            this.mainTypeSelect = new TomSelect('#relatorioTipo', {
                 create: false,
                 sortField: { field: "text", direction: "asc" },
                 placeholder: 'Selecione o tipo...',
             });
+            this.mainTypeSelect.on('change', (val) => {
+                this.currentType = val;
+                this.syncActiveTab(val);
+                this.renderSpecificFilters();
+                this.generateReport();
+            });
+        } else {
+            document.getElementById('relatorioTipo')?.addEventListener('change', (e) => {
+                this.currentType = e.target.value;
+                this.syncActiveTab(e.target.value);
+                this.renderSpecificFilters();
+                this.generateReport();
+            });
         }
-
-        // Tipo de relatório (mudança agora precisa checar se no tomselect)
-        document.getElementById('relatorioTipo')?.addEventListener('change', (e) => {
-            this.currentType = e.target.value;
-            this.renderSpecificFilters();
-        });
 
         // Configurar o Flatpickr
         this.setupDatePicker();
 
-        // Botões
+        // Botões de ação
         document.getElementById('btn-gerar-relatorio')?.addEventListener('click', () => {
             this.generateReport();
         });
@@ -61,42 +69,150 @@ class ReportsModule {
         this.setupClientAutocomplete();
     }
 
+    setupTypeTabs() {
+        const tabs = document.querySelectorAll('#report-type-tabs .report-tab');
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                const type = tab.dataset.type;
+                if (!type) return;
+                
+                this.currentType = type;
+                if (this.mainTypeSelect) {
+                    this.mainTypeSelect.setValue(type, true);
+                } else {
+                    const sel = document.getElementById('relatorioTipo');
+                    if (sel) sel.value = type;
+                }
+                this.syncActiveTab(type);
+                this.renderSpecificFilters();
+                this.generateReport();
+            });
+        });
+    }
+
+    syncActiveTab(type) {
+        const tabs = document.querySelectorAll('#report-type-tabs .report-tab');
+        tabs.forEach(tab => {
+            if (tab.dataset.type === type) {
+                tab.className = 'report-tab active flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-blue-600 text-white shrink-0';
+            } else {
+                tab.className = 'report-tab flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all text-gray-600 hover:bg-gray-100 bg-white border border-gray-200 shrink-0';
+            }
+        });
+    }
+
+    setupPeriodPreset() {
+        const presetBtns = document.querySelectorAll('.btn-preset');
+        presetBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const preset = btn.dataset.preset;
+                presetBtns.forEach(b => {
+                    b.className = 'btn-preset px-3 py-1 text-[11px] font-semibold text-gray-600 hover:text-gray-900 rounded-lg transition';
+                });
+                btn.className = 'btn-preset active px-3 py-1 text-[11px] font-bold text-blue-600 bg-white shadow-sm rounded-lg transition';
+
+                this.applyDatePreset(preset);
+                this.generateReport();
+            });
+        });
+    }
+
+    applyDatePreset(preset) {
+        const hoje = new Date();
+        let inicio = new Date();
+        let fim = new Date();
+
+        switch (preset) {
+            case 'today':
+                inicio = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+                fim = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+                break;
+            case 'last_7_days':
+                inicio = new Date(hoje);
+                inicio.setDate(hoje.getDate() - 6);
+                fim = new Date(hoje);
+                break;
+            case 'current_month':
+                inicio = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+                fim = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
+                break;
+            case 'last_month':
+                inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+                fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
+                break;
+            case 'current_year':
+                inicio = new Date(hoje.getFullYear(), 0, 1);
+                fim = new Date(hoje.getFullYear(), 11, 31);
+                break;
+            default:
+                inicio = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+                fim = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
+                break;
+        }
+
+        const formatDate = (d) => {
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        };
+
+        const iniStr = formatDate(inicio);
+        const fimStr = formatDate(fim);
+
+        const dataInicio = document.getElementById('relatorioDataInicio');
+        const dataFim = document.getElementById('relatorioDataFim');
+        if (dataInicio) dataInicio.value = iniStr;
+        if (dataFim) dataFim.value = fimStr;
+
+        if (this.datePicker) {
+            this.datePicker.setDate([inicio, fim], false);
+        }
+    }
+
     setupDatePicker() {
         const input = document.getElementById('relatorioDateRange');
         if (!input) return;
 
-        this.datePicker = flatpickr(input, {
-            mode: 'range',
-            dateFormat: 'Y-m-d',
-            altInput: true,
-            altFormat: 'd/m/Y',
-            locale: 'pt',
-            maxDate: 'today',
-            onChange: (selectedDates) => {
-                const dataInicio = document.getElementById('relatorioDataInicio');
-                const dataFim = document.getElementById('relatorioDataFim');
+        try {
+            const config = {
+                mode: 'range',
+                dateFormat: 'Y-m-d',
+                altInput: true,
+                altFormat: 'd/m/Y',
+                onChange: (selectedDates) => {
+                    const dataInicio = document.getElementById('relatorioDataInicio');
+                    const dataFim = document.getElementById('relatorioDataFim');
 
-                if (selectedDates.length === 2) {
-                    // Formata as datas para YYYY-MM-DD local
-                    const formatDate = (date) => {
-                        const d = new Date(date);
-                        d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-                        return d.toISOString().split('T')[0];
+                    const formatDate = (d) => {
+                        const year = d.getFullYear();
+                        const month = String(d.getMonth() + 1).padStart(2, '0');
+                        const day = String(d.getDate()).padStart(2, '0');
+                        return `${year}-${month}-${day}`;
                     };
 
-                    dataInicio.value = formatDate(selectedDates[0]);
-                    dataFim.value = formatDate(selectedDates[1]);
-                } else {
-                    dataInicio.value = '';
-                    dataFim.value = '';
+                    if (selectedDates.length === 2) {
+                        if (dataInicio) dataInicio.value = formatDate(selectedDates[0]);
+                        if (dataFim) dataFim.value = formatDate(selectedDates[1]);
+                    } else if (selectedDates.length === 1) {
+                        if (dataInicio) dataInicio.value = formatDate(selectedDates[0]);
+                        if (dataFim) dataFim.value = formatDate(selectedDates[0]);
+                    }
                 }
-            }
-        });
+            };
 
-        // Setup default to current month
-        const hoje = new Date();
-        const inicioMês = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-        this.datePicker.setDate([inicioMês, hoje], true);
+            if (window.flatpickr && window.flatpickr.l10ns && window.flatpickr.l10ns.pt) {
+                config.locale = window.flatpickr.l10ns.pt;
+            }
+
+            if (window.flatpickr) {
+                this.datePicker = flatpickr(input, config);
+            }
+        } catch (e) {
+            console.warn('Erro ao inicializar Flatpickr:', e);
+        }
+
+        this.applyDatePreset('current_month');
     }
 
     setupClientAutocomplete() {
@@ -244,8 +360,7 @@ class ReportsModule {
                     ],
                     'clientes': [
                         { value: 'active', label: 'Ativo' },
-                        { value: 'inactive', label: 'Inativo' },
-                        { value: 'cancelled', label: 'Cancelado' }
+                        { value: 'inactive', label: 'Inativo / Cancelado' }
                     ],
                     'projetos': [
                         { value: 'active', label: 'Ativo' },
@@ -266,6 +381,10 @@ class ReportsModule {
                         { value: 'active', label: 'Ativa' },
                         { value: 'suspended', label: 'Suspensa' },
                         { value: 'cancelled', label: 'Cancelada' }
+                    ],
+                    'hospedagem': [
+                        { value: 'ativa', label: 'Ativa' },
+                        { value: 'suspensa', label: 'Suspensa' }
                     ]
                 }
             },
@@ -332,11 +451,13 @@ class ReportsModule {
             },
             // Campos de ID dinâmicos abastecidos pelo relatorios.php
             'plano_id': { 'label': 'Plano', 'type': 'select', 'options': window.REPORT_SELECT_DATA['plano_id'] || [] },
+            'whm_server_id': { 'label': 'Servidor WHM', 'type': 'select', 'options': window.REPORT_SELECT_DATA['whm_server_id'] || [] },
             'categoria_id': { 'label': 'Categoria', 'type': 'select', 'options': window.REPORT_SELECT_DATA['categoria_id'] || [] },
             'responsavel_id': { 'label': 'Responsável', 'type': 'select', 'options': window.REPORT_SELECT_DATA['responsavel_id'] || [] },
             'projeto_id': { 'label': 'Projeto', 'type': 'select', 'options': window.REPORT_SELECT_DATA['projeto_id'] || [] },
 
             // Campos de Texto
+            'plano': { 'label': 'Plano WHM', 'type': 'text', 'placeholder': 'Nome do plano...' },
             'cidade': { 'label': 'Cidade', 'type': 'text', 'placeholder': 'Nome da cidade' },
             'estado': { 'label': 'Estado', 'type': 'text', 'placeholder': 'UF (ex: SP)' },
             'tipo_tarefa': { 'label': 'Tipo de Tarefa', 'type': 'text', 'placeholder': 'Ex: Bug, Feature' },
@@ -389,14 +510,21 @@ class ReportsModule {
     async loadInitialReport() {
         const tipoSelect = document.getElementById('relatorioTipo');
         if (tipoSelect) {
-            this.currentType = tipoSelect.value;
+            this.currentType = tipoSelect.value || 'financeiro';
+            this.syncActiveTab(this.currentType);
             this.renderSpecificFilters();
+            this.applyDatePreset('current_month');
             await this.generateReport();
         }
     }
 
     async generateReport() {
         if (this.loading) return;
+
+        if (!this.currentType) {
+            const tipoSelect = document.getElementById('relatorioTipo');
+            this.currentType = tipoSelect?.value || 'financeiro';
+        }
 
         const filtros = this.collectFilters();
         if (!filtros) return;
@@ -411,33 +539,97 @@ class ReportsModule {
             });
 
             const response = await fetch(`api/reports.php?${params.toString()}`);
+            
+            if (!response.ok) {
+                const text = await response.text();
+                console.error('HTTP Error:', response.status, text);
+                this.renderErrorState(`Erro HTTP ${response.status}: Não foi possível consultar os relatórios`);
+                return;
+            }
+
             const result = await response.json();
 
-            if (result.success) {
+            if (result.success && result.data) {
                 this.currentData = result.data;
-                this.renderKPIs(result.data.kpis);
-                this.renderCharts(result.data.charts);
-                this.renderTable(result.data.dados);
-                this.generateSmartInsights(result.data); // Gera os insights com IA simulada ou heuristica
-                showNotification('Relatório gerado com sucesso!', 'success');
+                
+                try {
+                    this.renderKPIs(result.data.kpis);
+                } catch (e) {
+                    console.error('Erro ao renderizar KPIs:', e);
+                }
+
+                try {
+                    this.renderCharts(result.data.charts);
+                } catch (e) {
+                    console.error('Erro ao renderizar gráficos:', e);
+                }
+                
+                const tableRows = result.data.table?.rows || result.data.table || result.data.dados || [];
+                try {
+                    this.renderTable(tableRows);
+                } catch (e) {
+                    console.error('Erro ao renderizar tabela:', e);
+                }
+
+                try {
+                    this.generateSmartInsights(result.data);
+                } catch (e) {
+                    console.error('Erro ao gerar insights:', e);
+                }
+
+                if (typeof showNotification === 'function') {
+                    showNotification('Relatório gerado com sucesso!', 'success');
+                }
             } else {
-                showNotification(result.message || 'Erro ao gerar relatório', 'error');
+                this.renderErrorState(result.message || 'Erro ao gerar relatório');
             }
         } catch (error) {
             console.error('Erro ao gerar relatório:', error);
-            showNotification('Erro ao gerar relatório', 'error');
+            this.renderErrorState('Erro de comunicação ao carregar os dados');
         } finally {
             this.setLoading(false);
         }
     }
 
+    renderErrorState(message) {
+        const kpiContainer = document.getElementById('reports-kpis');
+        if (kpiContainer) {
+            kpiContainer.innerHTML = '';
+        }
+        const chartContainer = document.getElementById('reports-charts');
+        if (chartContainer) {
+            chartContainer.innerHTML = '';
+        }
+        const tableContainer = document.getElementById('reports-table');
+        if (tableContainer) {
+            tableContainer.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-16 px-4 text-center">
+                    <div class="w-12 h-12 rounded-full bg-red-50 text-red-500 flex items-center justify-center mb-3 text-lg font-bold">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                    <p class="text-sm font-bold text-gray-800 mb-1">Não foi possível carregar o relatório</p>
+                    <p class="text-xs text-gray-500 max-w-md mb-4">${this.escapeHtml(message)}</p>
+                    <button type="button" onclick="window.reportsModule && window.reportsModule.generateReport()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
+                        Tentar Novamente
+                    </button>
+                </div>
+            `;
+        }
+    }
+
     collectFilters() {
-        const dataInicio = document.getElementById('relatorioDataInicio')?.value;
-        const dataFim = document.getElementById('relatorioDataFim')?.value;
+        let dataInicio = document.getElementById('relatorioDataInicio')?.value;
+        let dataFim = document.getElementById('relatorioDataFim')?.value;
         const clienteInput = document.getElementById('relatorioClienteId');
 
         if (!dataInicio || !dataFim || dataInicio === '' || dataFim === '') {
-            showNotification('Selecione o período do relatório', 'warning');
+            this.applyDatePreset('current_month');
+            dataInicio = document.getElementById('relatorioDataInicio')?.value;
+            dataFim = document.getElementById('relatorioDataFim')?.value;
+        }
+
+        if (!dataInicio || !dataFim) {
+            if (typeof showNotification === 'function') showNotification('Selecione o período do relatório', 'warning');
             return null;
         }
 
@@ -741,7 +933,7 @@ class ReportsModule {
         if (!container || !wrapper) return;
 
         container.innerHTML = '';
-        if (!charts || charts.length === 0) {
+        if (!charts || charts.length === 0 || typeof Chart === 'undefined') {
             wrapper.classList.add('hidden');
             return;
         }
@@ -833,14 +1025,24 @@ class ReportsModule {
                             usePointStyle: true,
                             callbacks: {
                                 label: (context) => {
-                                    let label = context.dataset.label || '';
+                                    const isPieChart = ['pie', 'doughnut'].includes(context.chart.config.type);
+                                    let label = isPieChart ? (context.label || '') : (context.dataset.label || '');
                                     if (label) { label += ': '; }
-                                    if (context.parsed.y !== null) {
-                                        // Formatar moeda se for valor auto-detectado (ou se for o grafico 0 assumidamente dinheito)
+
+                                    let rawVal = context.raw;
+                                    if (context.parsed !== undefined && context.parsed !== null) {
+                                        if (typeof context.parsed === 'number') {
+                                            rawVal = context.parsed;
+                                        } else if (typeof context.parsed.y === 'number') {
+                                            rawVal = context.parsed.y;
+                                        }
+                                    }
+
+                                    if (rawVal !== null && rawVal !== undefined && !isNaN(rawVal)) {
                                         if (label.toLowerCase().includes('receita') || label.toLowerCase().includes('despesa') || label.toLowerCase().includes('valor')) {
-                                            label += new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(context.parsed.y);
+                                            label += new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(rawVal);
                                         } else {
-                                            label += new Intl.NumberFormat('pt-BR').format(context.parsed.y);
+                                            label += new Intl.NumberFormat('pt-BR').format(rawVal);
                                         }
                                     }
                                     return label;
@@ -1067,12 +1269,20 @@ class ReportsModule {
     }
 }
 
-// Inicializar módulo
-document.addEventListener('DOMContentLoaded', () => {
+// Inicialização segura do módulo
+function initReportsModule() {
     if (document.getElementById('relatorioTipo')) {
-        window.reportsModule = new ReportsModule();
+        if (!window.reportsModule) {
+            window.reportsModule = new ReportsModule();
+        }
     }
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initReportsModule);
+} else {
+    initReportsModule();
+}
 
 // Helper interno para notificações
 function internalReportNotification(message, type = 'info') {

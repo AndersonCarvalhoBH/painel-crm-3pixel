@@ -24,14 +24,20 @@ try {
     $pdo = Database::getInstance()->getConnection();
     $stmt = $pdo->query("SELECT id, name FROM clients ORDER BY name ASC");
     $clients = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    $stmtMin = $pdo->query("SELECT MIN(YEAR(COALESCE(issue_date, upload_date, created_at))) FROM project_invoices WHERE issue_date IS NOT NULL OR upload_date IS NOT NULL OR created_at IS NOT NULL");
-    $dbMin = (int)$stmtMin->fetchColumn();
-    if ($dbMin >= 2000 && $dbMin <= (int)$anoAtual) {
-        $minAno = min($minAno, $dbMin);
-    }
 } catch (Exception $e) {
     $clients = [];
+}
+
+try {
+    if (!empty($pdo)) {
+        $stmtMin = $pdo->query("SELECT MIN(YEAR(COALESCE(issue_date, upload_date))) FROM project_invoices WHERE issue_date IS NOT NULL OR upload_date IS NOT NULL");
+        $dbMin = (int)$stmtMin->fetchColumn();
+        if ($dbMin >= 2000 && $dbMin <= (int)$anoAtual) {
+            $minAno = min($minAno, $dbMin);
+        }
+    }
+} catch (Exception $e) {
+    // Keep default minAno
 }
 ?>
 
@@ -107,15 +113,25 @@ try {
                        class="w-full text-sm border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent">
             </div>
 
-            <!-- Filtro Cliente -->
-            <div class="flex flex-col gap-1">
+            <!-- Filtro Cliente (Busca Interativa + AJAX) -->
+            <div class="flex flex-col gap-1 relative" id="clienteFilterWrap">
                 <label class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Cliente</label>
-                <select id="filtroCliente" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent">
-                    <option value="">Todos os Clientes</option>
-                    <?php foreach ($clients as $c): ?>
-                        <option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
+                <div class="relative">
+                    <input type="text" id="filtroClienteBusca"
+                           placeholder="Todos os Clientes (digite para buscar...)"
+                           oninput="filtrarDropdownClientes()"
+                           onfocus="abrirDropdownClientes()"
+                           autocomplete="off"
+                           class="w-full text-sm border border-gray-200 rounded-lg pl-3 pr-8 py-2 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    <button type="button" id="btnLimparClienteBusca" onclick="limparClienteBusca()" class="absolute right-2.5 top-2.5 text-gray-400 hover:text-purple-600 hidden text-xs" title="Limpar cliente">
+                        <i class="fas fa-times-circle"></i>
+                    </button>
+                </div>
+                <input type="hidden" id="filtroCliente" value="">
+                <!-- Dropdown de Sugestões / Clientes -->
+                <div id="dropdownClientesBox" class="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-60 overflow-y-auto z-50 hidden">
+                    <div id="listaClientesDropdown" class="py-1 text-xs divide-y divide-gray-50"></div>
+                </div>
             </div>
         </div>
 
@@ -435,6 +451,9 @@ function limparFiltros() {
     document.getElementById('filtroInicio').value  = anoAtual + '-01-01';
     document.getElementById('filtroFim').value     = anoAtual + '-12-31';
     document.getElementById('filtroCliente').value = '';
+    document.getElementById('filtroClienteBusca').value = '';
+    var btnClear = document.getElementById('btnLimparClienteBusca');
+    if (btnClear) btnClear.classList.add('hidden');
     document.querySelectorAll('.mes-btn').forEach(function(b) {
         b.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
     });
@@ -442,6 +461,117 @@ function limparFiltros() {
     if (btnAll) btnAll.className = 'mes-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-purple-600 bg-purple-600 text-white transition-colors';
     carregarNotas();
 }
+
+// ─── Busca Interativa de Clientes (com Fallback AJAX) ────────────────
+var ALL_CLIENTS = <?= json_encode($clients) ?>;
+
+function escapeHtml(text) {
+    var div = document.createElement('div');
+    div.innerText = text;
+    return div.innerHTML;
+}
+
+function renderListaClientes(items) {
+    var box = document.getElementById('listaClientesDropdown');
+    if (!box) return;
+    box.innerHTML = '';
+
+    // Opção "Todos os Clientes"
+    var divAll = document.createElement('div');
+    divAll.className = 'px-3 py-2 hover:bg-purple-50 cursor-pointer font-medium text-purple-700 flex items-center justify-between transition-colors';
+    divAll.innerHTML = '<span>Todos os Clientes</span>';
+    divAll.onclick = function() { selecionarCliente('', ''); };
+    box.appendChild(divAll);
+
+    if (!items || items.length === 0) {
+        var divEmpty = document.createElement('div');
+        divEmpty.className = 'px-3 py-3 text-gray-400 text-center italic';
+        divEmpty.textContent = 'Nenhum cliente encontrado';
+        box.appendChild(divEmpty);
+        return;
+    }
+
+    items.forEach(function(c) {
+        var d = document.createElement('div');
+        d.className = 'px-3 py-2 hover:bg-purple-50 cursor-pointer text-gray-700 flex items-center justify-between transition-colors';
+        d.innerHTML = '<span class="font-medium">' + escapeHtml(c.name) + '</span>';
+        d.onclick = function() { selecionarCliente(c.id, c.name); };
+        box.appendChild(d);
+    });
+}
+
+function abrirDropdownClientes() {
+    var box = document.getElementById('dropdownClientesBox');
+    if (box) {
+        box.classList.remove('hidden');
+        filtrarDropdownClientes();
+    }
+}
+
+function filtrarDropdownClientes() {
+    var termo = (document.getElementById('filtroClienteBusca').value || '').trim().toLowerCase();
+    var btnClear = document.getElementById('btnLimparClienteBusca');
+    if (btnClear) {
+        if (termo.length > 0) btnClear.classList.remove('hidden');
+        else if (!document.getElementById('filtroCliente').value) btnClear.classList.add('hidden');
+    }
+
+    var filtrados = ALL_CLIENTS.filter(function(c) {
+        return (c.name || '').toLowerCase().indexOf(termo) !== -1;
+    });
+
+    renderListaClientes(filtrados);
+    var box = document.getElementById('dropdownClientesBox');
+    if (box) box.classList.remove('hidden');
+
+    // Se digitou algo e não achou na memória local, faz busca AJAX
+    if (termo.length >= 2 && filtrados.length === 0) {
+        fetch('api_project_invoices.php?action=search_clients&q=' + encodeURIComponent(termo))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.success && data.clients) {
+                    renderListaClientes(data.clients);
+                }
+            })
+            .catch(function(e) {});
+    }
+}
+
+function selecionarCliente(id, name) {
+    document.getElementById('filtroCliente').value = id;
+    var inputBusca = document.getElementById('filtroClienteBusca');
+    var btnClear   = document.getElementById('btnLimparClienteBusca');
+    if (id) {
+        inputBusca.value = name;
+        if (btnClear) btnClear.classList.remove('hidden');
+    } else {
+        inputBusca.value = '';
+        if (btnClear) btnClear.classList.add('hidden');
+    }
+    var box = document.getElementById('dropdownClientesBox');
+    if (box) box.classList.add('hidden');
+    carregarNotas();
+}
+
+function limparClienteBusca() {
+    document.getElementById('filtroCliente').value = '';
+    document.getElementById('filtroClienteBusca').value = '';
+    var btnClear = document.getElementById('btnLimparClienteBusca');
+    if (btnClear) btnClear.classList.add('hidden');
+    var box = document.getElementById('dropdownClientesBox');
+    if (box) box.classList.add('hidden');
+    carregarNotas();
+}
+
+// Fechar dropdown ao clicar fora
+document.addEventListener('click', function(e) {
+    var wrap = document.getElementById('clienteFilterWrap');
+    if (wrap && !wrap.contains(e.target)) {
+        var box = document.getElementById('dropdownClientesBox');
+        if (box) box.classList.add('hidden');
+    }
+});
+
 
 
 // ─── Ações ─────────────────────────────────────────────────
