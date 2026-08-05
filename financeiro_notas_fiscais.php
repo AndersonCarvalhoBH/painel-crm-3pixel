@@ -49,13 +49,6 @@ try {
             </div>
             <div class="flex items-center bg-gray-50 rounded-xl p-1 border border-gray-200 text-xs">
                 <span class="font-medium text-gray-500 px-1.5 hidden sm:inline">Emissão:</span>
-                <input type="date" id="filtroInicio" value="<?= $currentMonthStart ?>" class="bg-transparent text-xs border-none focus:ring-0 p-1 text-gray-700">
-                <span class="text-gray-400">-</span>
-                <input type="date" id="filtroFim" value="<?= $currentMonthEnd ?>" class="bg-transparent text-xs border-none focus:ring-0 p-1 text-gray-700">
-            </div>
-            <button onclick="carregarNotas()" class="bg-purple-600 text-white px-3 py-1.5 rounded-xl hover:bg-purple-700 transition text-xs font-semibold flex items-center shadow-sm shrink-0 whitespace-nowrap">
-                <i class="fas fa-filter mr-1.5"></i>Filtrar
-            </button>
             <button onclick="exportarRelatorio()" class="bg-green-600 text-white px-3 py-1.5 rounded-xl hover:bg-green-700 transition text-xs font-semibold flex items-center shadow-sm shrink-0 whitespace-nowrap">
                 <i class="fas fa-file-excel mr-1.5"></i>CSV
             </button>
@@ -88,12 +81,66 @@ try {
     </div>
 </div>
 
-<div class="p-4 md:p-8 space-y-6 md:space-y-8">
-    
+<div class="p-4 md:p-8 space-y-5">
+
+    <!-- Painel de Filtros -->
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+        <div class="flex flex-wrap items-end gap-3">
+
+            <!-- Filtro Ano -->
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Ano</label>
+                <select id="filtroAno" onchange="onAnoChange()" class="text-sm border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    <?php for ($y = (int)$anoAtual; $y >= 2024; $y--): ?>
+                        <option value="<?= $y ?>" <?= $y == $anoAtual ? 'selected' : '' ?>><?= $y ?></option>
+                    <?php endfor; ?>
+                </select>
+            </div>
+
+            <!-- Filtro Data Início -->
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Data Início</label>
+                <input type="date" id="filtroInicio" value="<?= $anoInicio ?>"
+                       class="text-sm border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+            </div>
+
+            <!-- Filtro Data Fim -->
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Data Fim</label>
+                <input type="date" id="filtroFim" value="<?= $anoFim ?>"
+                       class="text-sm border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+            </div>
+
+            <!-- Filtro Cliente -->
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Cliente</label>
+                <select id="filtroCliente" class="text-sm border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent min-w-[160px]">
+                    <option value="">Todos os Clientes</option>
+                    <?php foreach ($clients as $c): ?>
+                        <option value="<?= $c['id'] ?>"><?= htmlspecialchars($c['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <!-- Botão Filtrar -->
+            <button onclick="carregarNotas()" class="bg-purple-600 text-white px-4 py-1.5 rounded-lg hover:bg-purple-700 transition text-sm font-semibold flex items-center gap-2 shadow-sm">
+                <i class="fas fa-search"></i> Filtrar
+            </button>
+            <button onclick="limparFiltros()" class="bg-gray-100 text-gray-600 px-4 py-1.5 rounded-lg hover:bg-gray-200 transition text-sm font-medium flex items-center gap-2">
+                <i class="fas fa-times"></i> Limpar
+            </button>
+        </div>
+
+        <!-- Atalhos de Mês -->
+        <div class="mt-3 pt-3 border-t border-gray-100">
+            <span class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mr-2">Mês rápido:</span>
+            <div class="inline-flex flex-wrap gap-1 mt-1" id="mesesBotoes"></div>
+        </div>
+    </div>
+
     <!-- Cards Resumo -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        
-        <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm relative overflow-hidden group">
+        <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm relative overflow-hidden">
             <div class="absolute left-0 top-0 h-full w-1 bg-purple-500"></div>
             <div class="flex justify-between items-start mb-3">
                 <div>
@@ -104,12 +151,10 @@ try {
                     <i class="fas fa-file-invoice"></i>
                 </div>
             </div>
-            <div>
-                <h3 class="text-xl font-bold text-gray-900" id="qtdNotas">0</h3>
-            </div>
+            <h3 class="text-xl font-bold text-gray-900" id="qtdNotas">0</h3>
         </div>
 
-        <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm relative overflow-hidden group">
+        <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm relative overflow-hidden">
             <div class="absolute left-0 top-0 h-full w-1 bg-green-500"></div>
             <div class="flex justify-between items-start mb-3">
                 <div>
@@ -120,11 +165,8 @@ try {
                     <i class="fas fa-money-bill-wave"></i>
                 </div>
             </div>
-            <div>
-                <h3 class="text-xl font-bold text-gray-900" id="valTotalNotas">R$ 0,00</h3>
-            </div>
+            <h3 class="text-xl font-bold text-gray-900" id="valTotalNotas">R$ 0,00</h3>
         </div>
-
     </div>
 
     <!-- Tabela de Notas Fiscais -->
@@ -142,7 +184,7 @@ try {
                         <th class="text-center py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Ações</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 bg-white" id="tabelaNotas">
+                <tbody id="tabelaNotas">
                     <tr>
                         <td colspan="7" class="py-12 text-center text-gray-500">
                             <i class="fas fa-spinner fa-spin mr-2"></i>Carregando notas fiscais...
@@ -151,8 +193,9 @@ try {
                 </tbody>
             </table>
         </div>
+
         <!-- Paginação -->
-        <div id="paginacaoContainer" class="border-t border-gray-200 px-4 py-3 flex items-center justify-between hidden">
+        <div id="paginacaoContainer" class="border-t border-gray-200 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2" style="display:none">
             <div class="text-sm text-gray-500" id="paginacaoInfo"></div>
             <div class="flex items-center gap-1" id="paginacaoBotoes"></div>
         </div>
@@ -160,223 +203,279 @@ try {
 </div>
 
 <script>
-function formatMoney(value) {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+// ─── Utilitários ───────────────────────────────────────────
+function formatMoney(v) {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+}
+function formatDate(s) {
+    if (!s) return '-';
+    var p = s.split('T')[0].split(' ')[0];
+    var parts = p.split('-');
+    if (parts.length === 3) return parts[2] + '/' + parts[1] + '/' + parts[0];
+    return s;
 }
 
-function formatDate(dateString) {
-    if (!dateString) return '-';
-    // Se vier YYYY-MM-DD
-    if (dateString.match(/^\d{4}-\d{2}-\d{2}$/)) {
-        const [year, month, day] = dateString.split('-');
-        return `${day}/${month}/${year}`;
-    }
-    // Formato YYYY-MM-DD HH:MM:SS
-    const parteData = dateString.split(' ')[0];
-    if (parteData.match(/^\d{4}-\d{2}-\d{2}$/)) {
-        const [year, month, day] = parteData.split('-');
-        return `${day}/${month}/${year}`;
-    }
-    return dateString;
-}
+// ─── Estado global ─────────────────────────────────────────
+var _allInvoices = [];
+var PER_PAGE = 10;
+var _page = 1;
 
-// ─── Estado de paginação ───────────────────────────────────
-let _allInvoices = [];
-const PER_PAGE = 10;
-let _currentPage = 1;
-
+// ─── Paginação ─────────────────────────────────────────────
 function renderPage(page) {
-    _currentPage = page;
-    const tbody = document.getElementById('tabelaNotas');
-    const total = _allInvoices.length;
-    const totalPages = Math.ceil(total / PER_PAGE);
-    const start = (page - 1) * PER_PAGE;
-    const end = Math.min(start + PER_PAGE, total);
-    const pageItems = _allInvoices.slice(start, end);
+    var tbody = document.getElementById('tabelaNotas');
+    var total = _allInvoices.length;
+    var totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
+    if (page < 1) page = 1;
+    if (page > totalPages) page = totalPages;
+    _page = page;
+    var start = (page - 1) * PER_PAGE;
+    var end   = Math.min(start + PER_PAGE, total);
+    var items = _allInvoices.slice(start, end);
 
     tbody.innerHTML = '';
-    if (pageItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-gray-500">Nenhuma nota fiscal encontrada neste período.</td></tr>';
+    if (items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-gray-400"><i class="fas fa-file-invoice text-4xl mb-3 block opacity-30"></i>Nenhuma nota fiscal encontrada neste período.</td></tr>';
     } else {
-        pageItems.forEach(inv => {
-            // Usar issue_date se disponível, senão upload_date como fallback
-            const dataEmissao = inv.issue_date
-                ? formatDate(inv.issue_date)
-                : (inv.upload_date ? formatDate(inv.upload_date) : '-');
-            const dataUpload = inv.upload_date ? formatDate(inv.upload_date) : '-';
-            const valor = inv.amount ? formatMoney(inv.amount) : '-';
-            const fileName = inv.file_name || 'Nota Fiscal';
-            const fileSize = inv.file_size ? (inv.file_size / 1024).toFixed(1) + ' KB' : '';
+        for (var k = 0; k < items.length; k++) {
+            var inv = items[k];
+            var dataEmissao = inv.issue_date ? formatDate(inv.issue_date) : (inv.upload_date ? formatDate(inv.upload_date) : '-');
+            var dataUpload  = inv.upload_date ? formatDate(inv.upload_date) : '-';
+            var valor       = inv.amount ? formatMoney(inv.amount) : '-';
+            var fileName    = inv.file_name || 'Nota Fiscal';
+            var fileSize    = inv.file_size ? (inv.file_size / 1024).toFixed(1) + ' KB' : '';
+            var notesHtml   = inv.notes ? '<div class="text-xs text-gray-400 mt-0.5 max-w-[120px] truncate" title="' + inv.notes + '">' + inv.notes + '</div>' : '';
 
-            const tr = document.createElement('tr');
-            tr.className = 'hover:bg-gray-50 transition-colors group';
-
-            tr.innerHTML = `
-                <td class="py-3 px-4">
-                    <div class="flex items-center gap-2">
-                        <i class="fas fa-file-pdf text-red-500 text-lg"></i>
-                        <div>
-                            <div class="text-xs font-medium text-gray-800 truncate max-w-[180px]" title="${fileName}">${fileName}</div>
-                            <div class="text-[10px] text-gray-400">${fileSize}</div>
-                        </div>
-                    </div>
-                </td>
-                <td class="py-3 px-4">
-                    <div class="text-xs text-gray-700 font-mono truncate max-w-[160px]" title="${inv.invoice_number || '-'}">${inv.invoice_number || '-'}</div>
-                </td>
-                <td class="py-3 px-4">
-                    <div class="text-sm font-medium text-gray-900">${inv.client_name || 'Cliente Removido'}</div>
-                    <div class="text-xs text-gray-500"><a href="project_admin.php?id=${inv.project_id}" class="hover:underline hover:text-purple-600">${inv.project_name || 'Projeto ID: '+inv.project_id}</a></div>
-                </td>
-                <td class="py-3 px-4 text-sm text-gray-900 whitespace-nowrap">${dataEmissao}</td>
-                <td class="py-3 px-4 text-sm font-medium text-green-600 whitespace-nowrap">${valor}</td>
-                <td class="py-3 px-4">
-                    <div class="text-xs text-gray-600">${dataUpload}</div>
-                    ${inv.notes ? `<div class="text-xs text-gray-500 mt-0.5 max-w-[120px] truncate" title="${inv.notes}">${inv.notes}</div>` : ''}
-                </td>
-                <td class="py-3 px-4 text-center">
-                    <div class="flex items-center justify-center gap-1.5">
-                        <a href="api_project_invoices.php?action=download&id=${inv.id}" target="_blank"
-                           class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-colors text-xs font-medium" title="Baixar PDF">
-                            <i class="fas fa-download"></i> Baixar
-                        </a>
-                        <button onclick="editarNota(${inv.id})"
-                           class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-yellow-50 text-yellow-600 hover:bg-yellow-500 hover:text-white transition-colors text-xs font-medium" title="Editar">
-                            <i class="fas fa-edit"></i> Editar
-                        </button>
-                        <button onclick="excluirNota(${inv.id}, this)"
-                           class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors text-xs font-medium" title="Excluir">
-                            <i class="fas fa-trash"></i> Excluir
-                        </button>
-                    </div>
-                </td>
-            `;
+            var tr = document.createElement('tr');
+            tr.className = 'hover:bg-gray-50 transition-colors';
+            tr.innerHTML =
+                '<td class="py-3 px-4">' +
+                    '<div class="flex items-center gap-2">' +
+                        '<i class="fas fa-file-pdf text-red-500 text-lg flex-shrink-0"></i>' +
+                        '<div class="min-w-0">' +
+                            '<div class="text-xs font-medium text-gray-800 truncate max-w-[180px]" title="' + fileName + '">' + fileName + '</div>' +
+                            '<div class="text-[10px] text-gray-400">' + fileSize + '</div>' +
+                        '</div>' +
+                    '</div>' +
+                '</td>' +
+                '<td class="py-3 px-4"><div class="text-xs text-gray-600 font-mono truncate max-w-[150px]" title="' + (inv.invoice_number || '-') + '">' + (inv.invoice_number || '-') + '</div></td>' +
+                '<td class="py-3 px-4">' +
+                    '<div class="text-sm font-medium text-gray-900">' + (inv.client_name || 'Cliente Removido') + '</div>' +
+                    '<div class="text-xs text-gray-500"><a href="project_admin.php?id=' + inv.project_id + '" class="hover:underline hover:text-purple-600">' + (inv.project_name || 'Projeto #' + inv.project_id) + '</a></div>' +
+                '</td>' +
+                '<td class="py-3 px-4 text-sm text-gray-900 whitespace-nowrap">' + dataEmissao + '</td>' +
+                '<td class="py-3 px-4 text-sm font-semibold text-green-600 whitespace-nowrap">' + valor + '</td>' +
+                '<td class="py-3 px-4"><div class="text-xs text-gray-500">' + dataUpload + '</div>' + notesHtml + '</td>' +
+                '<td class="py-3 px-4">' +
+                    '<div class="flex items-center justify-center gap-1.5">' +
+                        '<a href="api_project_invoices.php?action=download&id=' + inv.id + '" target="_blank" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-colors text-xs font-medium"><i class="fas fa-download"></i> Baixar</a>' +
+                        '<button onclick="editarNota(' + inv.id + ')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-yellow-50 text-yellow-600 hover:bg-yellow-500 hover:text-white transition-colors text-xs font-medium"><i class="fas fa-edit"></i> Editar</button>' +
+                        '<button onclick="excluirNota(' + inv.id + ', this)" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors text-xs font-medium"><i class="fas fa-trash"></i> Excluir</button>' +
+                    '</div>' +
+                '</td>';
             tbody.appendChild(tr);
-        });
+        }
     }
 
-    // Atualizar paginação
-    const container = document.getElementById('paginacaoContainer');
-    const info = document.getElementById('paginacaoInfo');
-    const botoes = document.getElementById('paginacaoBotoes');
+    // Controles de paginação
+    var container = document.getElementById('paginacaoContainer');
+    var info      = document.getElementById('paginacaoInfo');
+    var botoes    = document.getElementById('paginacaoBotoes');
 
     if (total === 0) {
-        container.classList.add('hidden');
+        container.style.display = 'none';
         return;
     }
-    container.classList.remove('hidden');
-    info.textContent = `Exibindo ${start + 1}–${end} de ${total} nota(s)`;
+    container.style.display = 'flex';
+    info.textContent = 'Exibindo ' + (start + 1) + '–' + end + ' de ' + total + ' nota(s)';
 
     botoes.innerHTML = '';
-    // Botão Anterior
-    const btnPrev = document.createElement('button');
-    btnPrev.className = `px-2.5 py-1.5 rounded-lg text-xs font-medium border ${ page === 1 ? 'text-gray-300 border-gray-200 cursor-not-allowed' : 'text-gray-600 border-gray-300 hover:bg-gray-100 cursor-pointer' }`;
-    btnPrev.innerHTML = '<i class="fas fa-chevron-left"></i>';
-    btnPrev.disabled = page === 1;
-    btnPrev.onclick = () => renderPage(page - 1);
-    botoes.appendChild(btnPrev);
 
-    // Números de página
-    const maxVisible = 5;
-    let startPage = Math.max(1, page - Math.floor(maxVisible / 2));
-    let endPage = Math.min(totalPages, startPage + maxVisible - 1);
-    if (endPage - startPage < maxVisible - 1) startPage = Math.max(1, endPage - maxVisible + 1);
-
-    for (let i = startPage; i <= endPage; i++) {
-        const btn = document.createElement('button');
-        btn.className = `px-2.5 py-1.5 rounded-lg text-xs font-medium border ${ i === page ? 'bg-purple-600 text-white border-purple-600' : 'text-gray-600 border-gray-300 hover:bg-gray-100' }`;
-        btn.textContent = i;
-        btn.onclick = () => renderPage(i);
-        botoes.appendChild(btn);
+    function makePgBtn(label, targetPage, isActive, isDisabled) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.innerHTML = label;
+        b.disabled = isDisabled;
+        if (isActive) {
+            b.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 text-white border border-purple-600';
+        } else if (isDisabled) {
+            b.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-gray-300 border border-gray-200 cursor-not-allowed';
+        } else {
+            b.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-gray-600 border border-gray-300 hover:bg-gray-100 cursor-pointer';
+            (function(tp) { b.onclick = function() { renderPage(tp); }; })(targetPage);
+        }
+        return b;
     }
 
-    // Botão Próximo
-    const btnNext = document.createElement('button');
-    btnNext.className = `px-2.5 py-1.5 rounded-lg text-xs font-medium border ${ page === totalPages ? 'text-gray-300 border-gray-200 cursor-not-allowed' : 'text-gray-600 border-gray-300 hover:bg-gray-100 cursor-pointer' }`;
-    btnNext.innerHTML = '<i class="fas fa-chevron-right"></i>';
-    btnNext.disabled = page === totalPages;
-    btnNext.onclick = () => renderPage(page + 1);
-    botoes.appendChild(btnNext);
+    botoes.appendChild(makePgBtn('<i class="fas fa-chevron-left"></i>', page - 1, false, page === 1));
+
+    var maxVisible = 5;
+    var startP = Math.max(1, page - Math.floor(maxVisible / 2));
+    var endP   = Math.min(totalPages, startP + maxVisible - 1);
+    if (endP - startP < maxVisible - 1) startP = Math.max(1, endP - maxVisible + 1);
+
+    for (var i = startP; i <= endP; i++) {
+        botoes.appendChild(makePgBtn(String(i), i, i === page, false));
+    }
+
+    botoes.appendChild(makePgBtn('<i class="fas fa-chevron-right"></i>', page + 1, false, page === totalPages));
 }
 
+// ─── Carregar notas ────────────────────────────────────────
 function carregarNotas() {
-    const inicio = document.getElementById('filtroInicio').value;
-    const fim = document.getElementById('filtroFim').value;
-    const cliente = document.getElementById('filtroCliente').value;
-    
-    const tbody = document.getElementById('tabelaNotas');
-    tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-gray-500"><i class="fas fa-circle-notch fa-spin text-3xl mb-3 text-purple-500"></i><p>Carregando notas fiscais...</p></td></tr>';
-    document.getElementById('paginacaoContainer').classList.add('hidden');
+    var inicio  = document.getElementById('filtroInicio').value;
+    var fim     = document.getElementById('filtroFim').value;
+    var cliente = document.getElementById('filtroCliente').value;
+
+    if (!inicio || !fim) { alert('Selecione o período de datas.'); return; }
+
+    var tbody = document.getElementById('tabelaNotas');
+    tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-gray-400"><i class="fas fa-circle-notch fa-spin text-3xl mb-3 text-purple-400 block"></i>Carregando notas fiscais...</td></tr>';
+    document.getElementById('paginacaoContainer').style.display = 'none';
     document.getElementById('qtdNotas').innerText = '0';
     document.getElementById('valTotalNotas').innerText = 'R$ 0,00';
 
-    fetch(`api_project_invoices.php?action=list_all&start_date=${inicio}&end_date=${fim}&client_id=${cliente}`)
-        .then(r => r.json())
-        .then(data => {
+    fetch('api_project_invoices.php?action=list_all&start_date=' + inicio + '&end_date=' + fim + '&client_id=' + cliente)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
             if (data.success) {
-                document.getElementById('qtdNotas').innerText = data.summary.total_invoices;
+                document.getElementById('qtdNotas').innerText      = data.summary.total_invoices;
                 document.getElementById('valTotalNotas').innerText = formatMoney(data.summary.total_amount);
-                _allInvoices = data.invoices;
+                _allInvoices = data.invoices || [];
                 renderPage(1);
             } else {
-                tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-red-500">Erro: ${data.message}</td></tr>`;
+                _allInvoices = [];
+                tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-red-500">Erro: ' + (data.message || 'desconhecido') + '</td></tr>';
             }
         })
-        .catch(e => {
+        .catch(function(e) {
             console.error(e);
             tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-red-500">Erro ao carregar as notas fiscais.</td></tr>';
         });
 }
 
+// ─── Filtro por ano / mês rápido ───────────────────────────
+var MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+
+function onAnoChange() {
+    var ano = document.getElementById('filtroAno').value;
+    document.getElementById('filtroInicio').value = ano + '-01-01';
+    document.getElementById('filtroFim').value    = ano + '-12-31';
+    gerarBotoesMeses(ano);
+    carregarNotas();
+}
+
+function filtrarMes(ano, mes) {
+    var mm   = mes < 10 ? '0' + mes : String(mes);
+    var dias = new Date(parseInt(ano), mes, 0).getDate();
+    var dd   = dias < 10 ? '0' + dias : String(dias);
+    document.getElementById('filtroInicio').value = ano + '-' + mm + '-01';
+    document.getElementById('filtroFim').value    = ano + '-' + mm + '-' + dd;
+    // Highlight ativo
+    document.querySelectorAll('.mes-btn').forEach(function(b) {
+        b.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
+    });
+    var btn = document.getElementById('mes-btn-' + mes);
+    if (btn) btn.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-purple-600 bg-purple-600 text-white transition-colors';
+    carregarNotas();
+}
+
+function gerarBotoesMeses(ano) {
+    var container = document.getElementById('mesesBotoes');
+    container.innerHTML = '';
+
+    // Botão "Ano todo"
+    var btnAll = document.createElement('button');
+    btnAll.type = 'button';
+    btnAll.id   = 'mes-btn-0';
+    btnAll.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-purple-600 bg-purple-600 text-white transition-colors';
+    btnAll.textContent = 'Ano todo';
+    btnAll.onclick = function() {
+        document.getElementById('filtroInicio').value = ano + '-01-01';
+        document.getElementById('filtroFim').value    = ano + '-12-31';
+        document.querySelectorAll('.mes-btn').forEach(function(b) {
+            b.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
+        });
+        btnAll.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-purple-600 bg-purple-600 text-white transition-colors';
+        carregarNotas();
+    };
+    container.appendChild(btnAll);
+
+    for (var m = 1; m <= 12; m++) {
+        (function(mes) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id   = 'mes-btn-' + mes;
+            btn.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
+            btn.textContent = MESES[mes - 1];
+            btn.onclick = function() { filtrarMes(ano, mes); };
+            container.appendChild(btn);
+        })(m);
+    }
+}
+
+function limparFiltros() {
+    var ano = document.getElementById('filtroAno').value;
+    document.getElementById('filtroInicio').value  = ano + '-01-01';
+    document.getElementById('filtroFim').value     = ano + '-12-31';
+    document.getElementById('filtroCliente').value = '';
+    document.querySelectorAll('.mes-btn').forEach(function(b) {
+        b.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-medium border border-gray-200 bg-white text-gray-600 hover:bg-purple-50 hover:border-purple-400 transition-colors';
+    });
+    var btnAll = document.getElementById('mes-btn-0');
+    if (btnAll) btnAll.className = 'mes-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-purple-600 bg-purple-600 text-white transition-colors';
+    carregarNotas();
+}
+
+// ─── Ações ─────────────────────────────────────────────────
 function excluirNota(id, btn) {
     if (!confirm('Tem certeza que deseja excluir esta nota fiscal?')) return;
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-    const fd = new FormData();
+    var fd = new FormData();
     fd.append('id', id);
     fetch('api_project_invoices.php?action=delete', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
             if (d.success) {
-                _allInvoices = _allInvoices.filter(inv => inv.id != id);
+                _allInvoices = _allInvoices.filter(function(inv) { return inv.id != id; });
                 document.getElementById('qtdNotas').innerText = _allInvoices.length;
-                renderPage(_currentPage > Math.ceil(_allInvoices.length / PER_PAGE) ? Math.max(1, _currentPage - 1) : _currentPage);
+                var newPage = (_page > Math.ceil(_allInvoices.length / PER_PAGE)) ? Math.max(1, _page - 1) : _page;
+                renderPage(newPage);
             } else {
                 alert('Erro: ' + d.message);
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fas fa-trash"></i> Excluir';
             }
         })
-        .catch(() => { btn.disabled = false; btn.innerHTML = '<i class="fas fa-trash"></i> Excluir'; });
+        .catch(function() { btn.disabled = false; btn.innerHTML = '<i class="fas fa-trash"></i> Excluir'; });
 }
 
 function editarNota(id) {
-    // Redireciona para o projeto correspondente onde existe a aba de notas fiscais
-    const inv = _allInvoices.find(i => i.id == id);
-    if (inv) {
-        window.open(`project_admin.php?id=${inv.project_id}#invoices`, '_blank');
+    for (var k = 0; k < _allInvoices.length; k++) {
+        if (_allInvoices[k].id == id) {
+            window.open('project_admin.php?id=' + _allInvoices[k].project_id + '&tab=invoices', '_blank');
+            return;
+        }
     }
 }
 
 function exportarRelatorio() {
-    const inicio = document.getElementById('filtroInicio').value;
-    const fim = document.getElementById('filtroFim').value;
-    const cliente = document.getElementById('filtroCliente').value;
-    
-    const url = `api_project_invoices.php?action=export_csv&start_date=${inicio}&end_date=${fim}&client_id=${cliente}`;
-    window.location.href = url;
+    var i = document.getElementById('filtroInicio').value;
+    var f = document.getElementById('filtroFim').value;
+    var c = document.getElementById('filtroCliente').value;
+    window.location.href = 'api_project_invoices.php?action=export_csv&start_date=' + i + '&end_date=' + f + '&client_id=' + c;
 }
 
 function exportarRelatorioPDF() {
-    const inicio = document.getElementById('filtroInicio').value;
-    const fim = document.getElementById('filtroFim').value;
-    const cliente = document.getElementById('filtroCliente').value;
-    
-    const url = `api_project_invoices.php?action=export_pdf&start_date=${inicio}&end_date=${fim}&client_id=${cliente}`;
-    window.open(url, '_blank');
+    var i = document.getElementById('filtroInicio').value;
+    var f = document.getElementById('filtroFim').value;
+    var c = document.getElementById('filtroCliente').value;
+    window.open('api_project_invoices.php?action=export_pdf&start_date=' + i + '&end_date=' + f + '&client_id=' + c, '_blank');
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+// ─── Init ──────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function() {
+    gerarBotoesMeses(document.getElementById('filtroAno').value);
     carregarNotas();
 });
 </script>
