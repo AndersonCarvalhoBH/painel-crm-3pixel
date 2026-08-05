@@ -90,7 +90,7 @@ try {
                 LEFT JOIN users u ON pi.uploaded_by = u.id
                 WHERE ((pi.issue_date >= ? AND pi.issue_date <= ?) OR (pi.issue_date IS NULL AND DATE(pi.upload_date) >= ? AND DATE(pi.upload_date) <= ?))
                 {$clientFilter}
-                ORDER BY COALESCE(pi.issue_date, pi.upload_date) DESC
+                ORDER BY COALESCE(pi.issue_date, pi.upload_date) ASC
             ");
             
             $stmt->execute($params);
@@ -516,6 +516,34 @@ try {
                 'message' => 'Nota fiscal atualizada com sucesso'
             ]);
             break;
+
+        case 'parse_pdf':
+            if ($userRole !== 'admin') {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+                exit;
+            }
+
+            if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+                echo json_encode(['success' => false, 'message' => 'Nenhum arquivo enviado']);
+                exit;
+            }
+
+            $file = $_FILES['file'];
+            $fileExt = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            if ($fileExt !== 'pdf') {
+                echo json_encode(['success' => false, 'message' => 'Apenas arquivos PDF são permitidos']);
+                exit;
+            }
+
+            $pdfPath = $file['tmp_name'];
+            $data = parseInvoicePdfDocument($pdfPath, $pdo, $file['name'] ?? '');
+
+            echo json_encode([
+                'success' => true,
+                'data' => $data
+            ]);
+            break;
             
         case 'download':
             $invoiceId = $_GET['id'] ?? 0;
@@ -570,11 +598,435 @@ try {
             echo json_encode(['success' => false, 'message' => 'Ação inválida']);
             break;
     }
-    
 } catch (Exception $e) {
     http_response_code(500);
     echo json_encode([
         'success' => false,
         'message' => 'Erro no servidor: ' . $e->getMessage()
     ]);
+}
+/**
+ * Funções Auxiliares para Leitura e Extração de Dados de Notas Fiscais em PDF
+ */
+function parseInvoicePdfDocument($filePath, $pdo, $originalFileName = '') {
+    $geminiKey = null;
+    $openaiKey = null;
+
+    try {
+        $stmt = $pdo->prepare("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('gemini_api_key', 'gemini.api_key', 'openai_api_key', 'openai.api_key') AND setting_value IS NOT NULL AND setting_value != ''");
+        $stmt->execute();
+        $configs = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+        $geminiKey = $configs['gemini_api_key'] ?? $configs['gemini.api_key'] ?? null;
+        $openaiKey = $configs['openai_api_key'] ?? $configs['openai.api_key'] ?? null;
+    } catch (Exception $e) {
+        try {
+            $stmt = $pdo->prepare("SELECT config_key, config_value FROM system_config WHERE config_key IN ('gemini_api_key', 'openai_api_key') AND config_value IS NOT NULL AND config_value != ''");
+            $stmt->execute();
+            $configs = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+            $geminiKey = $configs['gemini_api_key'] ?? null;
+            $openaiKey = $configs['openai_api_key'] ?? null;
+        } catch (Exception $e2) {}
+    }
+
+    $aiResult = null;
+    if ($geminiKey) {
+        $aiResult = parseInvoicePdfWithGemini($filePath, $geminiKey);
+    } elseif ($openaiKey) {
+        $aiResult = parseInvoicePdfWithOpenAI($filePath, $openaiKey);
+    }
+
+    $rawText = extractRawTextFromPdfFile($filePath);
+    $regexData = parseInvoiceTextWithRegex($rawText, $originalFileName);
+
+    if (is_array($aiResult)) {
+        if (!empty($regexData['invoice_number']) && strlen($regexData['invoice_number']) >= 44) {
+            $aiResult['invoice_number'] = $regexData['invoice_number'];
+        } elseif (empty($aiResult['invoice_number']) && !empty($regexData['invoice_number'])) {
+            $aiResult['invoice_number'] = $regexData['invoice_number'];
+        }
+
+        if (empty($aiResult['issue_date']) && !empty($regexData['issue_date'])) {
+            $aiResult['issue_date'] = $regexData['issue_date'];
+        }
+        if (empty($aiResult['amount']) && !empty($regexData['amount'])) {
+            $aiResult['amount'] = $regexData['amount'];
+        }
+        if (empty($aiResult['notes']) && !empty($regexData['notes'])) {
+            $aiResult['notes'] = $regexData['notes'];
+        }
+        return $aiResult;
+    }
+
+    return $regexData;
+}
+
+
+
+function parseInvoicePdfWithGemini($filePath, $apiKey) {
+    $fileData = base64_encode(file_get_contents($filePath));
+    if (!$fileData) return null;
+
+    $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" . $apiKey;
+    
+    $prompt = "Analise esta Nota Fiscal e retorne APENAS um objeto JSON válido (sem texto adicional e sem blocos ```json) contendo os seguintes campos:
+- \"invoice_number\": número da nota fiscal (string ou número)
+- \"issue_date\": data de emissão no formato YYYY-MM-DD
+- \"amount\": valor total líquido/bruto da nota fiscal como número decimal ex: 1250.00
+- \"notes\": breve descrição ou discriminação dos serviços prestados (máximo 200 caracteres)";
+
+    $payload = [
+        'contents' => [
+            [
+                'parts' => [
+                    [
+                        'inline_data' => [
+                            'mime_type' => 'application/pdf',
+                            'data' => $fileData
+                        ]
+                    ],
+                    [
+                        'text' => $prompt
+                    ]
+                ]
+            ]
+        ],
+        'generationConfig' => [
+            'temperature' => 0.1,
+            'response_mime_type' => 'application/json'
+        ]
+    ];
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($payload),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_TIMEOUT => 20
+    ]);
+
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($httpCode === 200 && $response) {
+        $resObj = json_decode($response, true);
+        $text = $resObj['candidates'][0]['content']['parts'][0]['text'] ?? '';
+        $text = trim(preg_replace('/^```json|```$/m', '', $text));
+        $parsed = json_decode($text, true);
+        if (is_array($parsed)) {
+            return [
+                'invoice_number' => strval($parsed['invoice_number'] ?? ''),
+                'issue_date' => strval($parsed['issue_date'] ?? ''),
+                'amount' => !empty($parsed['amount']) ? number_format((float)$parsed['amount'], 2, '.', '') : '',
+                'notes' => strval($parsed['notes'] ?? '')
+            ];
+        }
+    }
+
+    return null;
+}
+
+function parseInvoicePdfWithOpenAI($filePath, $apiKey) {
+    $rawText = extractRawTextFromPdfFile($filePath);
+    if (empty(trim($rawText))) return null;
+
+    $url = "https://api.openai.com/v1/chat/completions";
+    $payload = [
+        'model' => 'gpt-4o-mini',
+        'messages' => [
+            ['role' => 'system', 'content' => 'Você é um extrator de dados de Notas Fiscais. Responda apenas com JSON.'],
+            ['role' => 'user', 'content' => "Extraia das informações da Nota Fiscal os campos: invoice_number, issue_date (YYYY-MM-DD), amount (float), notes.\nTexto da nota:\n" . mb_substr($rawText, 0, 4000)]
+        ],
+        'response_format' => ['type' => 'json_object'],
+        'temperature' => 0.1
+    ];
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($payload),
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $apiKey
+        ],
+        CURLOPT_TIMEOUT => 15
+    ]);
+
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($httpCode === 200 && $response) {
+        $resObj = json_decode($response, true);
+        $content = $resObj['choices'][0]['message']['content'] ?? '';
+        $parsed = json_decode($content, true);
+        if (is_array($parsed)) {
+            return [
+                'invoice_number' => strval($parsed['invoice_number'] ?? ''),
+                'issue_date' => strval($parsed['issue_date'] ?? ''),
+                'amount' => !empty($parsed['amount']) ? number_format((float)$parsed['amount'], 2, '.', '') : '',
+                'notes' => strval($parsed['notes'] ?? '')
+            ];
+        }
+    }
+    return null;
+}
+
+function decodePdfTextString($str) {
+    if (empty($str)) return '';
+
+    // 1. Converter escapes octais de PDF (\ddd => caractere real ex: \063 => '3')
+    $str = preg_replace_callback('/\\\\([0-7]{1,3})/', function($m) {
+        return chr(octdec($m[1]));
+    }, $str);
+
+    // 2. Converter escapes padrão de PDF (\(, \), \\, \r, \n, \t)
+    $str = str_replace(['\\(', '\\)', '\\\\', '\\r', '\\n', '\\t'], ['(', ')', '\\', "\r", "\n", "\t"], $str);
+
+    // 3. Se contiver UTF-16BE (bytes nulos 0x00)
+    if (strpos($str, "\x00") !== false) {
+        $decoded = @mb_convert_encoding($str, 'UTF-8', 'UTF-16BE');
+        if (!empty($decoded)) return $decoded;
+    }
+
+    return $str;
+}
+
+function decodePdfHexString($hex) {
+    $hex = preg_replace('/[^0-9A-Fa-f]/', '', $hex);
+    if (empty($hex)) return '';
+
+    if (strlen($hex) % 2 !== 0) {
+        $hex .= '0';
+    }
+
+    $binary = @pack("H*", $hex);
+    if (!$binary) return '';
+
+    if (strpos($binary, "\x00") !== false) {
+        $decoded = @mb_convert_encoding($binary, 'UTF-8', 'UTF-16BE');
+        if (!empty($decoded)) return $decoded;
+    }
+
+    return @mb_convert_encoding($binary, 'UTF-8', 'ISO-8859-1');
+}
+
+function extractRawTextFromPdfFile($filename) {
+    if (!file_exists($filename)) return '';
+    $content = file_get_contents($filename);
+    if (!$content) return '';
+
+    $text = '';
+    preg_match_all('/stream[\r\n]+(.*?)[\r\n]+endstream/s', $content, $matches);
+    foreach ($matches[1] as $stream) {
+        $decompressed = @gzuncompress($stream);
+        if (!$decompressed) {
+            $decompressed = @gzinflate($stream);
+        }
+        if (!$decompressed) {
+            $decompressed = @gzinflate(substr($stream, 2));
+        }
+        if (!$decompressed) {
+            $decompressed = @zlib_decode($stream);
+        }
+        if (!$decompressed) {
+            $decompressed = $stream;
+        }
+
+        // A) Extrair parênteses em Tj ou TJ com decodificação octal (\ddd)
+        if (preg_match_all('/\((.*?)\)/s', $decompressed, $pMatches)) {
+            foreach ($pMatches[1] as $t) {
+                $decoded = decodePdfTextString($t);
+                if (!empty($decoded)) {
+                    $text .= ' ' . $decoded;
+                }
+            }
+        }
+
+        // B) Extrair blocos hexadecimais
+        if (preg_match_all('/<([0-9A-Fa-f\s]{2,})>/s', $decompressed, $hexMatches)) {
+            foreach ($hexMatches[1] as $hex) {
+                $decoded = decodePdfHexString($hex);
+                if (!empty($decoded)) {
+                    $text .= ' ' . $decoded;
+                }
+            }
+        }
+    }
+
+    // Direct extraction on raw content if uncompressed stream or raw text
+    preg_match_all('/\((.*?)\)/s', $content, $rawParenMatches);
+    foreach ($rawParenMatches[1] as $t) {
+        $decoded = decodePdfTextString($t);
+        if (strlen(trim($decoded)) > 1) {
+            $text .= ' ' . $decoded;
+        }
+    }
+
+    if (preg_match_all('/<([0-9A-Fa-f\s]{8,})>/s', $content, $rawHexMatches)) {
+        foreach ($rawHexMatches[1] as $hex) {
+            $decoded = decodePdfHexString($hex);
+            if (!empty($decoded)) {
+                $text .= ' ' . $decoded;
+            }
+        }
+    }
+
+    $text .= ' ' . preg_replace('/[^\x20-\x7E\x0A\x0D\xC0-\xFF]/', ' ', $content);
+
+    return $text;
+}
+
+function parseInvoiceTextWithRegex($text, $originalFileName = '') {
+    $data = [
+        'invoice_number' => '',
+        'issue_date' => '',
+        'amount' => '',
+        'notes' => ''
+    ];
+
+    $cleanText = preg_replace('/\s+/', ' ', $text);
+
+    // ==========================================
+    // 1. CHAVE DE ACESSO OU NÚMERO DA NOTA FISCAL
+    // ==========================================
+
+    // Prioridade 1: Rótulo "Chave de Acesso" seguido de 40 a 65 caracteres com números e espaços (DANFSe v1.0 e v2.0)
+    if (preg_match('/(?:Chave\s*de\s*Acesso[^\d]{0,40}?)([0-9\s]{40,65})/i', $cleanText, $mKey)) {
+        $keyClean = preg_replace('/\s+/', '', $mKey[1]);
+        if (strlen($keyClean) >= 44 && strlen($keyClean) <= 55) {
+            $data['invoice_number'] = $keyClean;
+        }
+    }
+
+    // Prioridade 2: Sequência numérica contínua de 44 a 52 dígitos
+    if (empty($data['invoice_number'])) {
+        if (preg_match('/([0-9]{44,52})/', $cleanText, $mKey)) {
+            $data['invoice_number'] = $mKey[1];
+        }
+    }
+
+    // Prioridade 3: Se não houver chave de 44-52 dígitos, busca o número da NFS-e (1 a 8 dígitos)
+    if (empty($data['invoice_number'])) {
+        if (preg_match('/Número\s*da\s*NFS-e[^\d]{0,80}?([1-9][0-9]{0,6})\b/i', $cleanText, $m)) {
+            $val = trim($m[1]);
+            if (!preg_match('/^(?:202[0-9]|203[0-9])$/', $val)) {
+                $data['invoice_number'] = $val;
+            }
+        }
+    }
+
+    if (empty($data['invoice_number'])) {
+        $patterns = [
+            '/(?:NFS-e\s*N[ºo]?\.?|N[ºo]\.?\s*da\s*NFS-e)\s*[:\.]?\s*([1-9][0-9]{0,6})\b/i',
+            '/(?:N[ºo]\.?\s*da\s*Nota|Número\s*(?:da\s*)?Nota|Nota\s*Fiscal\s*(?:N[ºo]\.?)?)\s*[:\.]?\s*([1-9][0-9]{0,6})\b/i',
+            '/(?:Número\s*da\s*DPS|DPS\s*N[ºo]?\.?)\s*[:\.]?\s*([1-9][0-9]{0,6})\b/i',
+            '/(?:N[ºo]\.?|Número)\s*[:\.]?\s*([1-9][0-9]{0,6})\b/i'
+        ];
+
+        foreach ($patterns as $p) {
+            if (preg_match($p, $cleanText, $m)) {
+                $val = trim($m[1]);
+                if (!preg_match('/^(?:202[0-9]|203[0-9])$/', $val)) {
+                    $data['invoice_number'] = $val;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Fallback pelo nome do arquivo (ex: "114_nota.pdf", "nota_152.pdf")
+    if (empty($data['invoice_number']) && !empty($originalFileName)) {
+        if (preg_match('/(?:NF|Nota|NFS-e|NFE)[_\s-]*([0-9]{3,8})/i', $originalFileName, $m)) {
+            $data['invoice_number'] = $m[1];
+        } elseif (preg_match('/^([0-9]{3,6})\s*[_-\s]/', $originalFileName, $m)) {
+            $val = ltrim($m[1], '0');
+            if (!empty($val)) $data['invoice_number'] = $val;
+        }
+    }
+
+    // ==========================================
+    // 2. DATA DE EMISSÃO DA NFS-E (HIERARQUIA EXATA)
+    // ==========================================
+    
+    // Nível 1: Data e Hora da Emissão DA NFS-E (Exclusivo da NFS-e, ignorando DPS)
+    if (preg_match('/Data\s*e\s*Hora\s*(?:da\s*)?emiss[aã]o\s*da\s*NFS-e\s*[:\.]?\s*([0-3][0-9][\/\.-][0-1][0-9][\/\.-]20[0-9]{2})/i', $cleanText, $m)) {
+        $d = preg_replace('/[\.-]/', '/', $m[1]);
+        $parts = explode('/', $d);
+        if (count($parts) === 3) {
+            $data['issue_date'] = $parts[2] . '-' . sprintf('%02d', $parts[1]) . '-' . sprintf('%02d', $parts[0]);
+        }
+    }
+
+    // Nível 2: Competência da NFS-e (Ex: 01/05/2026)
+    if (empty($data['issue_date'])) {
+        if (preg_match('/Compet[êe]ncia\s*(?:da\s*NFS-e)?\s*[:\.]?\s*([0-3][0-9][\/\.-][0-1][0-9][\/\.-]20[0-9]{2})/i', $cleanText, $m)) {
+            $d = preg_replace('/[\.-]/', '/', $m[1]);
+            $parts = explode('/', $d);
+            if (count($parts) === 3) {
+                $data['issue_date'] = $parts[2] . '-' . sprintf('%02d', $parts[1]) . '-' . sprintf('%02d', $parts[0]);
+            }
+        }
+    }
+
+    // Nível 3: Data e Hora de Emissão Geral / DPS / Fallback
+    if (empty($data['issue_date'])) {
+        if (preg_match('/(?:Data\s*e\s*Hora\s*(?:da\s*)?emiss[aã]o\s*(?:da\s*NFS-e)?|Data\s*(?:e\s*Hora\s*)?(?:de\s*)?Emiss[aã]o|Emiss[aã]o)\s*[:\.]?\s*([0-3][0-9][\/\.-][0-1][0-9][\/\.-]20[0-9]{2})/i', $cleanText, $m)) {
+            $d = preg_replace('/[\.-]/', '/', $m[1]);
+            $parts = explode('/', $d);
+            if (count($parts) === 3) {
+                $data['issue_date'] = $parts[2] . '-' . sprintf('%02d', $parts[1]) . '-' . sprintf('%02d', $parts[0]);
+            }
+        } elseif (preg_match('/([0-3][0-9][\/][0-1][0-9][\/]20[0-9]{2})/', $cleanText, $m)) {
+            $parts = explode('/', $m[1]);
+            if (count($parts) === 3) {
+                $data['issue_date'] = $parts[2] . '-' . sprintf('%02d', $parts[1]) . '-' . sprintf('%02d', $parts[0]);
+            }
+        }
+    }
+
+    // ==========================================
+    // 3. VALOR TOTAL (R$) - DANFSe v1.0 & v2.0
+    // ==========================================
+    $amountPatterns = [
+        '/(?:VALOR\s*DA\s*OPERA[ÇC][ÃA]O\s*\/\s*SERVI[ÇC]O|VALOR\s*L[ÍI]QUIDO\s*DA\s*NFS-e(?![\s\+]*IBS)|Valor\s*do\s*Servi[cç]o|VALOR\s*TOTAL\s*(?:DA\s*NFS-e|DA\s*NOTA|DOS\s*SERVI[CÇ]OS)?|VALOR\s*LIQUIDO|VALOR\s*NOTA)\s*[:\.]?\s*(?:R\$\s*)?([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/i',
+        '/R\$\s*([1-9][0-9]{0,2}(?:\.[0-9]{3})*,[0-9]{2})/i',
+        '/R\$\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/i'
+    ];
+
+    foreach ($amountPatterns as $ap) {
+        if (preg_match($ap, $cleanText, $m)) {
+            $val = str_replace('.', '', $m[1]);
+            $val = str_replace(',', '.', $val);
+            $parsedFloat = (float)$val;
+            if ($parsedFloat > 0 || empty($data['amount'])) {
+                $data['amount'] = number_format($parsedFloat, 2, '.', '');
+                if ($parsedFloat > 0) break;
+            }
+        }
+    }
+
+    // ==========================================
+    // 4. OBSERVAÇÕES / DESCRIÇÃO DOS SERVIÇOS
+    // ==========================================
+    $notePatterns = [
+        '/(?:Descri[cç][aã]o\s*(?:dos?\s*)?Servi[cç]os?|Discrimina[cç][aã]o\s*dos?\s*Servi[cç]os?|SERVI[ÇC]O\s*PRESTADO|Observa[cç][oõ]es)\s*[:\.]?\s*(.{1,300})/i',
+        '/(?:Servi[cç]os?\s*prestados?|Prestação\s*de\s*servi[cç]os?)\s*[:\.]?\s*(.{1,300})/i'
+    ];
+
+    foreach ($notePatterns as $np) {
+        if (preg_match($np, $cleanText, $m)) {
+            $notes = trim($m[1]);
+            $notes = preg_replace('/^(?:C[óo]digo\s*de\s*Tributa[çc][ãa]o|Local\s*da\s*Presta[çc][ãa]o|Regime|Optante)[^\.]*?\s*/i', '', $notes);
+            $cleanNotes = mb_substr(trim($notes), 0, 255);
+            if (!empty($cleanNotes)) {
+                $data['notes'] = $cleanNotes;
+                break;
+            }
+        }
+    }
+
+    return $data;
 }
