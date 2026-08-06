@@ -333,7 +333,8 @@ try {
             $fields = [
                 'name', 'project_type', 'status', 'lifecycle_status', 'start_date', 'due_date',
                 'domain', 'main_url', 'repository_url', 'maintenance_plan_type',
-                'sla_priority', 'description', 'whm_account_ref', 'whm_server_id', 'whm_plan'
+                'sla_priority', 'description', 'whm_account_ref', 'whm_server_id', 'whm_plan',
+                'development_value'
             ];
 
             $set = [];

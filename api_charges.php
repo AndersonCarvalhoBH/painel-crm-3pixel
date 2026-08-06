@@ -70,6 +70,16 @@ try {
                 throw new Exception('Erro ao criar cobrança: ' . $e->getMessage());
             }
             break;
+
+        case 'register_manual':
+            // Cliente já pagou por fora (PIX direto, dinheiro, etc.) — só registra pra
+            // controle, sem gerar cobrança nenhuma no Asaas.
+            try {
+                registerManualCharge($pdo, $userId);
+            } catch (Exception $e) {
+                throw new Exception('Erro ao registrar pagamento: ' . $e->getMessage());
+            }
+            break;
             
         case 'list':
             try {
@@ -348,6 +358,62 @@ function saveCharge($pdo, $userId, $status = 'draft') {
 }
 
 /**
+ * Registra um pagamento que o cliente já fez por fora (PIX direto, dinheiro, etc.),
+ * sem gerar nenhuma cobrança no Asaas. Cria a linha em one_time_charges direto com
+ * status='paid', pra contar no "recebido" do Valor do Projeto (ver getProjectValueSummary()).
+ */
+function registerManualCharge($pdo, $userId) {
+    $clientId = $_POST['client_id'] ?? null;
+    $projectId = $_POST['project_id'] ?? null;
+
+    if (empty($clientId)) {
+        throw new Exception('Cliente é obrigatório');
+    }
+    $clientId = intval($clientId);
+    $projectId = !empty($projectId) ? intval($projectId) : null;
+
+    $stmt = $pdo->prepare("SELECT name, email, phone, cpf_cnpj FROM clients WHERE id = ?");
+    $stmt->execute([$clientId]);
+    $client = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$client) {
+        throw new Exception('Cliente não encontrado');
+    }
+
+    $description = trim($_POST['description'] ?? '');
+    $amount = floatval($_POST['amount'] ?? 0);
+    $paidAt = $_POST['paid_at'] ?? date('Y-m-d');
+    $paymentMethod = $_POST['payment_method'] ?? 'PIX';
+
+    if ($description === '') {
+        throw new Exception('Descrição é obrigatória (ex: "Entrada", "Parcela 2")');
+    }
+    if ($amount <= 0) {
+        throw new Exception('Valor deve ser maior que zero');
+    }
+
+    $stmt = $pdo->prepare("
+        INSERT INTO one_time_charges (
+            client_id, project_id, charge_type,
+            customer_name, customer_email, customer_phone, customer_document,
+            description, notes, total_amount, due_date,
+            status, payment_method, paid_at, paid_value, created_by
+        ) VALUES (?, ?, 'client_project', ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?, ?, ?)
+    ");
+    $stmt->execute([
+        $clientId, $projectId,
+        $client['name'], $client['email'], $client['phone'] ?? '', $client['cpf_cnpj'] ?? '',
+        $description, 'Registrado manualmente — pagamento recebido fora do Asaas', $amount, $paidAt,
+        $paymentMethod, $paidAt . ' 00:00:00', $amount, $userId
+    ]);
+
+    echo json_encode([
+        'success' => true,
+        'message' => 'Pagamento registrado com sucesso',
+        'charge_id' => $pdo->lastInsertId()
+    ]);
+}
+
+/**
  * Criar cobrança e gerar no Asaas
  */
 function createCharge($pdo, $userId) {
@@ -578,28 +644,40 @@ function listCharges($pdo) {
     $type = $_GET['type'] ?? 'all';
     $dateStart = $_GET['date_start'] ?? '';
     $dateEnd = $_GET['date_end'] ?? '';
-    
+    $projectId = $_GET['project_id'] ?? '';
+    $clientId = $_GET['client_id'] ?? '';
+
     $where = ['1=1'];
     $params = [];
-    
+
     if ($status !== 'all') {
         $where[] = 'status = ?';
         $params[] = $status;
     }
-    
+
     if ($type !== 'all') {
         $where[] = 'charge_type = ?';
         $params[] = $type;
     }
-    
+
     if ($dateStart) {
         $where[] = 'due_date >= ?';
         $params[] = $dateStart;
     }
-    
+
     if ($dateEnd) {
         $where[] = 'due_date <= ?';
         $params[] = $dateEnd;
+    }
+
+    if ($projectId !== '') {
+        $where[] = 'project_id = ?';
+        $params[] = (int) $projectId;
+    }
+
+    if ($clientId !== '') {
+        $where[] = 'client_id = ?';
+        $params[] = (int) $clientId;
     }
     
     $sql = "SELECT * FROM charges_view WHERE " . implode(' AND ', $where) . " ORDER BY created_at DESC";

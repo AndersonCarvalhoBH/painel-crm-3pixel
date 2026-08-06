@@ -1348,6 +1348,15 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         <?php endif; ?>
                     </div>
 
+                    <!-- Valor de Desenvolvimento (avulso, consolidado de todos os projetos) -->
+                    <div class="bg-white rounded-xl border border-gray-200 p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Valor de Desenvolvimento</h3>
+                        <p class="text-xs text-gray-500 -mt-3 mb-3">Soma do valor fechado de todos os projetos, separado da mensalidade.</p>
+                        <div id="devValueClientSummary" class="space-y-2">
+                            <p class="text-sm text-gray-400">Carregando...</p>
+                        </div>
+                    </div>
+
                     <!-- Agendamentos / Reuniões -->
                     <div class="bg-white rounded-xl border border-gray-200 p-6">
                         <div class="flex items-center justify-between mb-4">
@@ -4115,6 +4124,7 @@ function loadWhmPackages() {
         // Inicialização Garantida
         document.addEventListener('DOMContentLoaded', () => {
              console.log('Ã¢Å“â€¦ DOMContentLoaded: Iniciando carregamento de projetos...');
+             loadClientDevelopmentValueSummary();
              if (typeof loadProjects === 'function') {
                  loadProjects();
              } else {
@@ -4122,6 +4132,49 @@ function loadWhmPackages() {
                  alert('Erro interno: Função de carregar projetos não encontrada.');
              }
         });
+
+        // Valor de Desenvolvimento (avulso) consolidado de todos os projetos do cliente —
+        // soma projects.development_value + soma one_time_charges pagas (api_charges.php).
+        async function loadClientDevelopmentValueSummary() {
+            const el = document.getElementById('devValueClientSummary');
+            if (!el) return;
+
+            try {
+                const [projData, chargesData] = await Promise.all([
+                    fetch(`api_projects.php?action=list&client_id=${clientId}`).then(r => r.json()),
+                    fetch(`api_charges.php?action=list&client_id=${clientId}`).then(r => r.json())
+                ]);
+
+                const projects = (projData && projData.projects) || [];
+                const totalValue = projects.reduce((sum, p) => sum + (parseFloat(p.development_value) || 0), 0);
+                const paidValue = (chargesData && chargesData.stats && chargesData.stats.paid_amount) || 0;
+                const balance = Math.max(0, totalValue - paidValue);
+
+                if (totalValue <= 0 && paidValue <= 0) {
+                    el.innerHTML = '<p class="text-sm text-gray-400">Nenhum valor de desenvolvimento configurado.</p>';
+                    return;
+                }
+
+                const fmt = (v) => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+                el.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm text-gray-600">Valor total</span>
+                        <span class="font-medium">${fmt(totalValue)}</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm text-gray-600">Recebido</span>
+                        <span class="font-medium text-emerald-600">${fmt(paidValue)}</span>
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-gray-100">
+                        <span class="text-sm text-gray-600">Saldo devedor</span>
+                        <span class="font-bold ${balance > 0 ? 'text-red-600' : 'text-emerald-600'}">${fmt(balance)}</span>
+                    </div>
+                `;
+            } catch (err) {
+                el.innerHTML = '<p class="text-sm text-red-500">Erro ao carregar.</p>';
+            }
+        }
 
         // ==========================================
         // EDITAR NOTA/DESCRIÇÃO DE PAGAMENTO ASAAS

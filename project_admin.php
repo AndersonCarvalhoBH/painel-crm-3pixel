@@ -462,6 +462,55 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                     <p class="text-xs text-gray-500">A assinatura no Asaas será atualizada automaticamente</p>
                                 </div>
                             </div>
+
+                            <!-- Seção Valor do Projeto (desenvolvimento avulso, separado da mensalidade) -->
+                            <div class="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                                <h3 class="text-sm font-semibold text-gray-900 mb-3 flex items-center">
+                                    <i class="fas fa-file-invoice-dollar text-emerald-600 mr-2"></i>
+                                    Valor do Projeto
+                                </h3>
+                                <div class="space-y-3">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Valor total (desenvolvimento)</label>
+                                        <div class="flex gap-2">
+                                            <input type="number" id="devValueInput" step="0.01" min="0" placeholder="0,00"
+                                                   value="<?= $project['development_value'] !== null ? number_format((float)$project['development_value'], 2, '.', '') : '' ?>"
+                                                   class="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm">
+                                            <button onclick="saveDevelopmentValue()" class="px-3 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-800 text-sm" title="Salvar valor">
+                                                <i class="fas fa-save"></i>
+                                            </button>
+                                        </div>
+                                        <p class="text-xs text-gray-500 mt-1">Separado do plano de manutenção mensal — pra cobrança fechada de desenvolvimento.</p>
+                                    </div>
+
+                                    <div class="grid grid-cols-2 gap-2 text-center">
+                                        <div class="bg-white rounded-lg border border-gray-200 p-2">
+                                            <p class="text-[10px] text-gray-500 uppercase font-semibold">Recebido</p>
+                                            <p id="devValuePaid" class="text-sm font-bold text-emerald-600">R$ 0,00</p>
+                                        </div>
+                                        <div class="bg-white rounded-lg border border-gray-200 p-2">
+                                            <p class="text-[10px] text-gray-500 uppercase font-semibold">Saldo devedor</p>
+                                            <p id="devValueBalance" class="text-sm font-bold text-red-600">R$ 0,00</p>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <p class="text-[10px] text-gray-500 uppercase font-semibold mb-1">Pagamentos / Cobranças</p>
+                                        <div id="devChargesList" class="space-y-1 max-h-48 overflow-y-auto">
+                                            <p class="text-gray-400 text-xs text-center py-2">Carregando...</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <button onclick="showRegisterManualPaymentModal()" class="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-xs font-medium">
+                                            <i class="fas fa-hand-holding-usd mr-1"></i>Registrar Recebido
+                                        </button>
+                                        <button onclick="showGenerateChargeModal()" class="px-3 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-xs font-medium">
+                                            <i class="fas fa-file-invoice mr-1"></i>Gerar Cobrança
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1336,6 +1385,185 @@ include __DIR__ . '/partials/admin_layout_start.php';
             await loadProject();
         } catch (err) {
             alert('Erro ao mudar plano: ' + (err.message || 'Falha inesperada'));
+        }
+    }
+
+    // ─── Valor do Projeto (desenvolvimento avulso, separado da mensalidade) ───
+
+    function saveDevelopmentValue() {
+        const raw = document.getElementById('devValueInput').value;
+        const value = raw === '' ? null : parseFloat(raw);
+        if (value !== null && (isNaN(value) || value < 0)) {
+            alert('Valor inválido');
+            return;
+        }
+        fetchJsonSafe('api_projects.php?action=update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: projectId, development_value: value })
+        }).then(() => {
+            loadProjectValueSummary();
+        }).catch((err) => {
+            alert('Erro ao salvar valor do projeto: ' + (err.message || 'Falha inesperada'));
+        });
+    }
+
+    const DEV_CHARGE_STATUS_STYLE = {
+        paid: { label: 'Pago', cls: 'bg-emerald-100 text-emerald-700' },
+        pending: { label: 'Pendente', cls: 'bg-yellow-100 text-yellow-700' },
+        overdue: { label: 'Vencido', cls: 'bg-red-100 text-red-700' },
+        cancelled: { label: 'Cancelado', cls: 'bg-gray-100 text-gray-500' },
+        draft: { label: 'Rascunho', cls: 'bg-gray-100 text-gray-500' }
+    };
+
+    async function loadProjectValueSummary() {
+        const listEl = document.getElementById('devChargesList');
+        const paidEl = document.getElementById('devValuePaid');
+        const balanceEl = document.getElementById('devValueBalance');
+        if (!listEl) return;
+
+        try {
+            const data = await fetchJsonSafe(`api_charges.php?action=list&project_id=${projectId}`);
+            const charges = data.charges || [];
+            const paidAmount = data.stats?.paid_amount || 0;
+            const devValue = parseFloat(document.getElementById('devValueInput').value || 0);
+
+            if (paidEl) paidEl.textContent = formatCurrency(paidAmount);
+            if (balanceEl) balanceEl.textContent = formatCurrency(Math.max(0, devValue - paidAmount));
+
+            if (charges.length === 0) {
+                listEl.innerHTML = '<p class="text-gray-400 text-xs text-center py-2">Nenhum pagamento registrado ainda.</p>';
+                return;
+            }
+
+            listEl.innerHTML = charges.map((c) => {
+                const style = DEV_CHARGE_STATUS_STYLE[c.status] || DEV_CHARGE_STATUS_STYLE.pending;
+                const dateStr = c.paid_at ? c.paid_at.substring(0, 10).split('-').reverse().join('/')
+                    : (c.due_date ? c.due_date.split('-').reverse().join('/') : '');
+                return `
+                    <div class="flex items-center justify-between bg-white border border-gray-200 rounded-lg px-2 py-1.5">
+                        <div class="min-w-0">
+                            <p class="text-xs font-medium text-gray-800 truncate" title="${escapeHtml(c.description || '')}">${escapeHtml(c.description || '-')}</p>
+                            <p class="text-[10px] text-gray-400">${dateStr}</p>
+                        </div>
+                        <div class="text-right flex items-center gap-2 shrink-0">
+                            <span class="text-xs font-semibold text-gray-700">${formatCurrency(c.total_amount)}</span>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${style.cls}">${style.label}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            listEl.innerHTML = `<p class="text-red-500 text-xs text-center py-2">Erro ao carregar: ${escapeHtml(err.message || '')}</p>`;
+        }
+    }
+
+    async function showRegisterManualPaymentModal() {
+        const { value: formValues } = await Swal.fire({
+            title: 'Registrar Pagamento Recebido',
+            html: `
+                <p class="text-xs text-gray-500 mb-3 text-left">Pra quando o cliente já pagou por fora (PIX direto, dinheiro...). Não gera nenhuma cobrança no Asaas, é só pra controle.</p>
+                <input id="swal-desc" class="swal2-input" placeholder="Descrição (ex: Entrada, Parcela 2)">
+                <input id="swal-amount" type="number" step="0.01" min="0.01" class="swal2-input" placeholder="Valor recebido (R$)">
+                <input id="swal-date" type="date" class="swal2-input" value="${new Date().toISOString().substring(0,10)}">
+                <select id="swal-method" class="swal2-input">
+                    <option value="PIX">PIX</option>
+                    <option value="BOLETO">Boleto</option>
+                    <option value="CREDIT_CARD">Cartão</option>
+                    <option value="UNDEFINED">Dinheiro/Outro</option>
+                </select>
+            `,
+            focusConfirm: false,
+            showCancelButton: true,
+            confirmButtonText: 'Registrar',
+            cancelButtonText: 'Cancelar',
+            preConfirm: () => {
+                const description = document.getElementById('swal-desc').value.trim();
+                const amount = parseFloat(document.getElementById('swal-amount').value);
+                const paidAt = document.getElementById('swal-date').value;
+                const method = document.getElementById('swal-method').value;
+                if (!description) { Swal.showValidationMessage('Descrição é obrigatória'); return false; }
+                if (!amount || amount <= 0) { Swal.showValidationMessage('Informe um valor válido'); return false; }
+                if (!paidAt) { Swal.showValidationMessage('Informe a data'); return false; }
+                return { description, amount, paidAt, method };
+            }
+        });
+
+        if (!formValues) return;
+
+        try {
+            const fd = new FormData();
+            fd.append('client_id', clientId);
+            fd.append('project_id', projectId);
+            fd.append('description', formValues.description);
+            fd.append('amount', formValues.amount);
+            fd.append('paid_at', formValues.paidAt);
+            fd.append('payment_method', formValues.method);
+
+            await fetchJsonSafe('api_charges.php?action=register_manual', { method: 'POST', body: fd });
+            Swal.fire('Registrado!', 'Pagamento registrado com sucesso.', 'success');
+            loadProjectValueSummary();
+        } catch (err) {
+            Swal.fire('Erro', err.message || 'Falha ao registrar pagamento', 'error');
+        }
+    }
+
+    async function showGenerateChargeModal() {
+        const { value: formValues } = await Swal.fire({
+            title: 'Gerar Cobrança no Asaas',
+            html: `
+                <p class="text-xs text-gray-500 mb-3 text-left">Cria um boleto/PIX de verdade no Asaas pro cliente pagar. O status é atualizado sozinho quando ele pagar.</p>
+                <input id="swal-desc" class="swal2-input" placeholder="Descrição (ex: Entrada, Parcela 2)">
+                <input id="swal-amount" type="number" step="0.01" min="0.01" class="swal2-input" placeholder="Valor (R$)">
+                <input id="swal-due" type="date" class="swal2-input" placeholder="Vencimento">
+                <select id="swal-method" class="swal2-input">
+                    <option value="UNDEFINED">Boleto ou PIX</option>
+                    <option value="BOLETO">Somente Boleto</option>
+                    <option value="PIX">Somente PIX</option>
+                </select>
+            `,
+            focusConfirm: false,
+            showCancelButton: true,
+            confirmButtonText: 'Gerar Cobrança',
+            cancelButtonText: 'Cancelar',
+            preConfirm: () => {
+                const description = document.getElementById('swal-desc').value.trim();
+                const amount = parseFloat(document.getElementById('swal-amount').value);
+                const dueDate = document.getElementById('swal-due').value;
+                const method = document.getElementById('swal-method').value;
+                if (!description) { Swal.showValidationMessage('Descrição é obrigatória'); return false; }
+                if (!amount || amount <= 0) { Swal.showValidationMessage('Informe um valor válido'); return false; }
+                if (!dueDate) { Swal.showValidationMessage('Informe o vencimento'); return false; }
+                return { description, amount, dueDate, method };
+            }
+        });
+
+        if (!formValues) return;
+
+        try {
+            const fd = new FormData();
+            fd.append('charge_type', 'client_project');
+            fd.append('client_id', clientId);
+            fd.append('project_id', projectId);
+            fd.append('description', formValues.description);
+            fd.append('due_date', formValues.dueDate);
+            fd.append('payment_method', formValues.method);
+            fd.append('items[0][description]', formValues.description);
+            fd.append('items[0][quantity]', '1');
+            fd.append('items[0][unit_price]', formValues.amount);
+
+            const result = await fetchJsonSafe('api_charges.php?action=create', { method: 'POST', body: fd });
+            const invoiceUrl = result.invoice_url || result.bankslip_url || '';
+            await Swal.fire({
+                title: 'Cobrança gerada!',
+                html: invoiceUrl
+                    ? `<p class="text-sm text-gray-600 mb-2">A cobrança foi criada no Asaas.</p><a href="${invoiceUrl}" target="_blank" class="text-blue-600 underline text-sm">Ver fatura / enviar ao cliente</a>`
+                    : '<p class="text-sm text-gray-600">A cobrança foi criada no Asaas.</p>',
+                icon: 'success'
+            });
+            loadProjectValueSummary();
+        } catch (err) {
+            Swal.fire('Erro', err.message || 'Falha ao gerar cobrança no Asaas', 'error');
         }
     }
 
@@ -3096,6 +3324,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
         if (initialTab === 'training') {
             loadTrainingVideos();
         }
+        loadProjectValueSummary();
     });
 </script>
 
