@@ -226,15 +226,15 @@ function processarPagamentoConfirmado($pdo, $data) {
 
             // Configurar WHM Service para reativação no servidor
             try {
-                $stmt = $pdo->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('whm_host', 'whm_username', 'whm_api_token')");
-                $whmSettings = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+                require_once __DIR__ . '/config/whm.php';
+                $whmCfg = loadWhmConfig();
 
-                if (!empty($whmSettings['whm_host']) && !empty($whmSettings['whm_username']) && !empty($whmSettings['whm_api_token'])) {
+                if (!empty($whmCfg['base_url']) && !empty($whmCfg['api_user']) && !empty($whmCfg['api_token'])) {
                     require_once __DIR__ . '/classes/WhmService.php';
                     $whmService = new WhmService(
-                        $whmSettings['whm_host'],
-                        $whmSettings['whm_username'],
-                        $whmSettings['whm_api_token']
+                        $whmCfg['base_url'],
+                        $whmCfg['api_user'],
+                        $whmCfg['api_token']
                     );
                     $billingManager->setWhmService($whmService);
                 }
@@ -316,9 +316,15 @@ function processarPagamentoVencido($pdo, $data) {
         
         if ($client) {
             try {
+                // Marca o cliente como Inadimplente assim que a fatura vence (não espera os 5 dias
+                // de tolerância do cron_suspension.php, que só chega a suspender o serviço).
+                // Não sobrescreve quem já está 'suspended' ou foi desativado manualmente ('inactive').
+                $stmtOverdue = $pdo->prepare("UPDATE clients SET status = 'overdue' WHERE id = ? AND status = 'active'");
+                $stmtOverdue->execute([$client['id']]);
+
                 // Usar BillingManager para suspender projetos
                 $billingManager = new BillingManager($pdo, $apiKey, $envType);
-                
+
                 // Enviar Notificação (Alerta)
                 if ($client['user_id']) {
                     sendNotification(

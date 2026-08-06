@@ -2,60 +2,159 @@
 
 class ClientesReportBuilder implements ReportBuilderInterface {
     private PDO $pdo;
+    private array $cityCache = [
+        '10072' => 'Belo Horizonte',
+        '10354' => 'Ipatinga',
+        '11642' => 'Rio de Janeiro',
+        '10087' => 'Contagem',
+        '12518' => 'Barueri',
+        '11591' => 'Petrópolis',
+        '10047' => 'Araguari',
+        '10034' => 'Além Paraíba'
+    ];
 
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;
     }
 
+    private function getAsaasApiKey(): string {
+        $envPaths = [
+            __DIR__ . '/../../.env',
+            __DIR__ . '/../.env',
+            __DIR__ . '/.env'
+        ];
+        foreach ($envPaths as $envFile) {
+            if (file_exists($envFile)) {
+                $content = file_get_contents($envFile);
+                if (preg_match('/ASAAS_API_KEY\s*=\s*(.*)/', $content, $matches)) {
+                    $key = trim($matches[1]);
+                    return trim($key, '"\'');
+                }
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Subquery correlacionada que traz o status da assinatura de manutenção mais recente
+     * do cliente (ou NULL se ele nunca teve nenhuma). Usada para derivar a "situação" do
+     * cliente: Assinatura Ativa / Assinatura Cancelada / Avulso — combinada com c.status
+     * para Suspenso / Inadimplente. Mantenha em sincronia com helpers/client_situacao_helper.php.
+     */
+    private function latestSubStatusSql(string $alias = 'c'): string {
+        return "(SELECT s.status FROM subscriptions s WHERE s.client_id = {$alias}.id ORDER BY s.id DESC LIMIT 1)";
+    }
+
+    /**
+     * CASE SQL que resolve o rótulo (em pt-BR) da situação do cliente. Ver prioridade
+     * completa em helpers/client_situacao_helper.php::resolveClientSituacao().
+     */
+    private function situacaoCaseSql(string $alias = 'c'): string {
+        $latestSub = $this->latestSubStatusSql($alias);
+        return "
+            CASE
+                WHEN LOWER({$alias}.status) = 'suspended' THEN 'Suspenso'
+                WHEN LOWER({$alias}.status) = 'overdue' THEN 'Inadimplente'
+                WHEN {$latestSub} = 'active' THEN 'Assinatura Ativa'
+                WHEN {$latestSub} IS NOT NULL THEN 'Assinatura Cancelada'
+                ELSE 'Avulso'
+            END
+        ";
+    }
+
+    private function resolveCityName(?string $cityVal): string {
+        if (empty($cityVal) || $cityVal === '-') return '-';
+        if (!is_numeric($cityVal)) return $cityVal;
+        
+        if (isset($this->cityCache[$cityVal])) {
+            return $this->cityCache[$cityVal];
+        }
+
+        // Buscar nome da cidade via API Asaas se necessário
+        $apiKey = $this->getAsaasApiKey();
+        if (!empty($apiKey)) {
+            $ch = curl_init("https://www.asaas.com/api/v3/cities/{$cityVal}");
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                'access_token: ' . $apiKey,
+                'Content-Type: application/json'
+            ]);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+            $res = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if ($code === 200) {
+                $data = json_decode($res, true);
+                if (!empty($data['name'])) {
+                    $this->cityCache[$cityVal] = $data['name'];
+                    return $data['name'];
+                }
+            }
+        }
+
+        return $cityVal;
+    }
+
     public function fetch(array $filters): ReportResult {
         [$whereSql, $params] = $this->buildWhere($filters);
 
-        // KPIs
+        $dtIni = ($filters['data_inicial'] ?? date('Y-m-01')) . ' 00:00:00';
+        $dtFim = ($filters['data_final'] ?? date('Y-m-t')) . ' 23:59:59';
+
+        // KPIs — baseados na "situação" do cliente (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente).
+        // Ver prioridade completa em helpers/client_situacao_helper.php::resolveClientSituacao().
+        $latestSub = $this->latestSubStatusSql('c');
         $kpiSql = "
             SELECT
-                SUM(CASE WHEN c.status = 'ativo' THEN 1 ELSE 0 END) AS clientes_ativos,
-                SUM(CASE WHEN c.created_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS novos_periodo,
-                SUM(CASE WHEN c.status = 'cancelado' THEN 1 ELSE 0 END) AS clientes_cancelados
+                SUM(CASE WHEN LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} = 'active' THEN 1 ELSE 0 END) AS clientes_ativos,
+                SUM(CASE WHEN c.created_at BETWEEN '{$dtIni}' AND '{$dtFim}' THEN 1 ELSE 0 END) AS novos_periodo,
+                SUM(CASE WHEN LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} IS NOT NULL AND {$latestSub} != 'active' THEN 1 ELSE 0 END) AS clientes_cancelados,
+                SUM(CASE WHEN LOWER(c.status) IN ('suspended', 'overdue') THEN 1 ELSE 0 END) AS clientes_problema
             FROM clients c
             {$whereSql}
         ";
-        $kpiParams = $params;
-        array_splice($kpiParams, 2, 0, [$filters['data_inicial'] . ' 00:00:00', $filters['data_final'] . ' 23:59:59']);
         $stmt = $this->pdo->prepare($kpiSql);
-        $stmt->execute($kpiParams);
+        $stmt->execute($params);
         $kpiRow = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
         $ativos = (int) ($kpiRow['clientes_ativos'] ?? 0);
         $novos = (int) ($kpiRow['novos_periodo'] ?? 0);
         $cancelados = (int) ($kpiRow['clientes_cancelados'] ?? 0);
+        $problema = (int) ($kpiRow['clientes_problema'] ?? 0);
 
         $kpis = [
-            ['id' => 'clientes_ativos', 'label' => 'Clientes ativos', 'value' => $ativos],
-            ['id' => 'novos_periodo', 'label' => 'Novos no período', 'value' => $novos],
-            ['id' => 'clientes_cancelados', 'label' => 'Cancelados', 'value' => $cancelados],
-            ['id' => 'taxa_churn', 'label' => 'Churn (%)', 'value' => $ativos > 0 ? ($cancelados / max(1, $ativos)) * 100 : 0, 'unit' => '%'],
+            ['id' => 'clientes_ativos', 'label' => 'Assinatura Ativa', 'value' => $ativos, 'format' => 'number', 'color' => 'green'],
+            ['id' => 'novos_periodo', 'label' => 'Novos no Período', 'value' => $novos, 'format' => 'number', 'color' => 'blue'],
+            ['id' => 'clientes_cancelados', 'label' => 'Assinatura Cancelada', 'value' => $cancelados, 'format' => 'number', 'color' => 'purple'],
+            ['id' => 'clientes_problema', 'label' => 'Suspensos / Inadimplentes', 'value' => $problema, 'format' => 'number', 'color' => 'red'],
         ];
 
-        // Tabela
+        // Tabela - CNPJ não formatado tem 14 dígitos (>= 14 é PJ, < 14 é PF)
         $tableSql = "
             SELECT
                 c.name AS nome,
                 c.email,
-                c.type AS tipo,
-                c.status,
-                p.name AS plano,
-                c.city AS cidade,
-                c.state AS estado,
+                IF(CHAR_LENGTH(COALESCE(c.cpf_cnpj, '')) >= 14, 'PJ', 'PF') AS tipo,
+                {$this->situacaoCaseSql('c')} AS status,
+                COALESCE(c.city, '-') AS cidade_code,
+                COALESCE(c.state, '-') AS estado,
                 c.created_at AS data_cadastro
             FROM clients c
-            LEFT JOIN plans p ON p.id = c.plan_id
             {$whereSql}
             ORDER BY c.created_at DESC
             LIMIT 500
         ";
         $stmt = $this->pdo->prepare($tableSql);
         $stmt->execute($params);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rawRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $rows = [];
+        foreach ($rawRows as $r) {
+            $r['cidade'] = $this->resolveCityName($r['cidade_code']);
+            unset($r['cidade_code']);
+            $rows[] = $r;
+        }
 
         $meta = [
             'type' => 'clientes',
@@ -68,19 +167,21 @@ class ClientesReportBuilder implements ReportBuilderInterface {
         ];
 
         $table = [
-            'columns' => ['nome', 'email', 'tipo', 'status', 'plano', 'cidade', 'estado', 'data_cadastro'],
+            'columns' => ['nome', 'email', 'tipo', 'status', 'cidade', 'estado', 'data_cadastro'],
             'rows' => $rows,
             'pagination' => ['page' => 1, 'page_size' => 500, 'total' => count($rows)]
         ];
 
         // Gráficos
         
-        // 1. Status Dist
+        // 1. Status Dist (situação: Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente)
         $statusSql = "
-            SELECT status AS label, COUNT(*) AS value
+            SELECT
+                {$this->situacaoCaseSql('c')} AS label,
+                COUNT(*) AS value
             FROM clients c
             {$whereSql}
-            GROUP BY status
+            GROUP BY label
         ";
         $stmt = $this->pdo->prepare($statusSql);
         $stmt->execute($params);
@@ -88,10 +189,10 @@ class ClientesReportBuilder implements ReportBuilderInterface {
 
         // 2. Type Dist (PF/PJ)
         $typeSql = "
-            SELECT type AS label, COUNT(*) AS value
+            SELECT IF(CHAR_LENGTH(COALESCE(cpf_cnpj, '')) >= 14, 'Pessoa Jurídica (PJ)', 'Pessoa Física (PF)') AS label, COUNT(*) AS value
             FROM clients c
             {$whereSql}
-            GROUP BY type
+            GROUP BY label
         ";
         $stmt = $this->pdo->prepare($typeSql);
         $stmt->execute($params);
@@ -106,6 +207,7 @@ class ClientesReportBuilder implements ReportBuilderInterface {
             {$whereSql}
             GROUP BY dia
             ORDER BY dia
+            LIMIT 30
         ";
         $stmt = $this->pdo->prepare($timelineSql);
         $stmt->execute($params);
@@ -136,53 +238,46 @@ class ClientesReportBuilder implements ReportBuilderInterface {
     }
 
     private function buildWhere(array $filters): array {
-        $where = ["c.created_at BETWEEN ? AND ?"];
-        $params = [
-            ($filters['data_inicial'] ?? date('Y-m-01')) . ' 00:00:00',
-            ($filters['data_final'] ?? date('Y-m-t')) . ' 23:59:59',
-        ];
+        $where = ["1=1"];
+        $params = [];
 
         if (!empty($filters['cliente_id'])) {
             $where[] = "c.id = ?";
             $params[] = $filters['cliente_id'];
         }
         if (!empty($filters['status'])) {
-            $where[] = "c.status = ?";
-            $params[] = $filters['status'];
-        }
-        if (!empty($filters['tipo'])) {
-            $where[] = "c.type = ?";
-            $params[] = $filters['tipo'];
-        }
-        if (isset($filters['assinatura_ativa'])) {
-            $where[] = "c.has_subscription = ?";
-            $params[] = (int) $filters['assinatura_ativa'];
-        }
-        if (isset($filters['hospedagem_ativa'])) {
-            $where[] = "c.has_hosting = ?";
-            $params[] = (int) $filters['hospedagem_ativa'];
-        }
-        if (!empty($filters['plano_id'])) {
-            $where[] = "c.plan_id = ?";
-            $params[] = $filters['plano_id'];
+            // Filtro pela "situação" do cliente — ver prioridade completa em
+            // helpers/client_situacao_helper.php::resolveClientSituacao().
+            $latestSub = $this->latestSubStatusSql('c');
+            $statusVal = strtolower($filters['status']);
+            switch ($statusVal) {
+                case 'suspended':
+                case 'suspenso':
+                    $where[] = "LOWER(c.status) = 'suspended'";
+                    break;
+                case 'overdue':
+                case 'inadimplente':
+                    $where[] = "LOWER(c.status) = 'overdue'";
+                    break;
+                case 'subscription_active':
+                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} = 'active'";
+                    break;
+                case 'subscription_cancelled':
+                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} IS NOT NULL AND {$latestSub} != 'active'";
+                    break;
+                case 'avulso':
+                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} IS NULL";
+                    break;
+                default:
+                    // Compatibilidade com valores antigos/desconhecidos: filtra pelo status bruto.
+                    $where[] = "c.status = ?";
+                    $params[] = $filters['status'];
+            }
         }
         if (!empty($filters['cidade'])) {
-            $where[] = "c.city = ?";
-            $params[] = $filters['cidade'];
+            $where[] = "c.city LIKE ?";
+            $params[] = '%' . $filters['cidade'] . '%';
         }
-        if (!empty($filters['estado'])) {
-            $where[] = "c.state = ?";
-            $params[] = $filters['estado'];
-        }
-        if (!empty($filters['data_cadastro_ini'])) {
-            $where[] = "c.created_at >= ?";
-            $params[] = $filters['data_cadastro_ini'] . ' 00:00:00';
-        }
-        if (!empty($filters['data_cadastro_fim'])) {
-            $where[] = "c.created_at <= ?";
-            $params[] = $filters['data_cadastro_fim'] . ' 23:59:59';
-        }
-
         $whereSql = "WHERE " . implode(' AND ', $where);
         return [$whereSql, $params];
     }

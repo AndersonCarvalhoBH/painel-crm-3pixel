@@ -70,9 +70,11 @@ try {
         $filters = $validator->validateEnum($filters, 'status', ['paid', 'pending', 'overdue', 'canceled']);
         $filters = $validator->validateEnum($filters, 'tipo_mov', ['receita', 'despesa']);
     } elseif ($type === 'clientes') {
-        // clients.status é gravado em inglês (active/inactive/suspended/overdue) — ver api_clients.php.
-        // Aceitamos também os valores em pt-BR pois ClientesReportBuilder::buildWhere já trata os dois.
-        $filters = $validator->validateEnum($filters, 'status', ['active', 'inactive', 'suspended', 'overdue', 'ativo', 'inativo', 'cancelado']);
+        // "Situação" do cliente (ver helpers/client_situacao_helper.php): combina clients.status
+        // (suspended/overdue) com a assinatura de manutenção mais recente (subscriptions.status).
+        $filters = $validator->validateEnum($filters, 'status', [
+            'subscription_active', 'subscription_cancelled', 'avulso', 'suspended', 'overdue'
+        ]);
         $filters = $validator->validateEnum($filters, 'tipo', ['pf', 'pj']);
         $filters = $validator->validateBool($filters, 'assinatura_ativa');
         $filters = $validator->validateBool($filters, 'hospedagem_ativa');

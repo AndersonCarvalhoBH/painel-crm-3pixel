@@ -359,8 +359,11 @@ class ReportsModule {
                         { value: 'overdue', label: 'Vencido' }
                     ],
                     'clientes': [
-                        { value: 'active', label: 'Ativo' },
-                        { value: 'inactive', label: 'Inativo / Cancelado' }
+                        { value: 'subscription_active', label: 'Assinatura Ativa' },
+                        { value: 'subscription_cancelled', label: 'Assinatura Cancelada' },
+                        { value: 'avulso', label: 'Avulso' },
+                        { value: 'suspended', label: 'Suspenso' },
+                        { value: 'overdue', label: 'Inadimplente' }
                     ],
                     'projetos': [
                         { value: 'active', label: 'Ativo' },
@@ -1097,6 +1100,9 @@ class ReportsModule {
             'Inadimplência': 'fa-user-clock',
             'Ticket Médio': 'fa-receipt',
             'Clientes Ativos': 'fa-users-check',
+            'Assinatura Ativa': 'fa-users-check',
+            'Assinatura Cancelada': 'fa-user-slash',
+            'Suspensos / Inadimplentes': 'fa-user-clock',
             'Novos Clientes': 'fa-user-plus',
             'Churn Rate': 'fa-user-slash',
             'Projetos Ativos': 'fa-project-diagram',

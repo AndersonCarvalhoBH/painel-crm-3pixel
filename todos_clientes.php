@@ -23,21 +23,21 @@ include __DIR__ . '/partials/admin_layout_start.php';
 
 <!-- Conteúdo da Página -->
 <div class="w-full">
-    <header class="bg-white border-b border-gray-200 px-8 py-4">
+    <header class="bg-white border-b border-gray-200 px-4 md:px-8 py-4">
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
-                <h1 class="text-2xl font-bold text-gray-900">Clientes</h1>
-                <p class="text-sm text-gray-500 mt-1">Gerencie sua base de clientes e leads</p>
+                <h1 class="text-xl md:text-2xl font-bold text-gray-900">Clientes</h1>
+                <p class="text-xs md:text-sm text-gray-500 mt-0.5">Gerencie sua base de clientes e leads</p>
             </div>
-            <div class="flex items-center gap-2">
-                <button onclick="window.showModalNovoCliente()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium flex items-center shadow-lg shadow-blue-500/30">
-                    <i class="fas fa-plus mr-2"></i>Novo Cliente
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="window.showModalNovoCliente()" class="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-xs md:text-sm font-medium flex items-center shadow-lg shadow-blue-500/30">
+                    <i class="fas fa-plus mr-1.5"></i>Novo Cliente
                 </button>
             </div>
         </div>
     </header>
 
-    <div class="p-8 space-y-6">
+    <div class="p-4 md:p-8 space-y-6">
         <!-- Cards de Métricas -->
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
@@ -49,7 +49,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
             </div>
             <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                 <div class="flex items-center justify-between mb-2">
-                    <p class="text-sm font-medium text-gray-500">Ativos</p>
+                    <p class="text-sm font-medium text-gray-500">Assinatura Ativa</p>
                     <span class="p-2 bg-emerald-50 text-emerald-600 rounded-lg"><i class="fas fa-check-circle"></i></span>
                 </div>
                 <p class="text-2xl font-bold text-emerald-600" id="statActive">--</p>
@@ -85,10 +85,11 @@ include __DIR__ . '/partials/admin_layout_start.php';
                     <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Status</label>
                     <select id="filterStatus" class="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm focus:border-blue-500 outline-none bg-white">
                         <option value="">Todos</option>
-                        <option value="active">Ativo</option>
-                        <option value="overdue">Inadimplente</option>
+                        <option value="subscription_active">Assinatura Ativa</option>
+                        <option value="subscription_cancelled">Assinatura Cancelada</option>
+                        <option value="avulso">Avulso</option>
                         <option value="suspended">Suspenso</option>
-                        <option value="inactive">Inativo</option>
+                        <option value="overdue">Inadimplente</option>
                     </select>
                 </div>
                 <div>
@@ -182,8 +183,8 @@ include __DIR__ . '/partials/admin_layout_end.php';
             const statTotal = document.getElementById('statTotal');
             if(statTotal) {
                 statTotal.innerText = clients.length;
-                document.getElementById('statActive').innerText = clients.filter(c => c.status === 'active').length;
-                document.getElementById('statOverdue').innerText = clients.filter(c => c.status === 'overdue').length;
+                document.getElementById('statActive').innerText = clients.filter(c => c.situacao_key === 'subscription_active').length;
+                document.getElementById('statOverdue').innerText = clients.filter(c => c.situacao_key === 'overdue').length;
                 
                 const now = new Date();
                 const thirtyDaysAgo = new Date();
@@ -206,7 +207,7 @@ include __DIR__ . '/partials/admin_layout_end.php';
                 const matchesSearch = (client.name || '').toLowerCase().includes(search) || 
                                       (client.email || '').toLowerCase().includes(search) ||
                                       (client.cpf_cnpj || '').includes(search);
-                const matchesStatus = status ? client.status === status : true;
+                const matchesStatus = status ? client.situacao_key === status : true;
                 const matchesOrigin = origin ? (client.origin || 'manual') === origin : true;
 
                 return matchesSearch && matchesStatus && matchesOrigin;
@@ -259,7 +260,7 @@ include __DIR__ . '/partials/admin_layout_end.php';
                         </div>
                     </td>
                     <td class="px-6 py-4">
-                        ${renderStatusBadge(client.status)}
+                        ${renderStatusBadge(client.situacao_key, client.situacao_label)}
                     </td>
                     <td class="px-6 py-4">
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
@@ -289,22 +290,17 @@ include __DIR__ . '/partials/admin_layout_end.php';
             `).join('');
         }
 
-        function renderStatusBadge(status) {
+        function renderStatusBadge(situacaoKey, situacaoLabel) {
             const styles = {
-                'active': 'bg-emerald-100 text-emerald-700 border-emerald-200',
-                'overdue': 'bg-red-100 text-red-700 border-red-200',
+                'subscription_active': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                'subscription_cancelled': 'bg-gray-100 text-gray-700 border-gray-200',
+                'avulso': 'bg-blue-100 text-blue-700 border-blue-200',
                 'suspended': 'bg-orange-100 text-orange-700 border-orange-200',
-                'inactive': 'bg-gray-100 text-gray-700 border-gray-200'
+                'overdue': 'bg-red-100 text-red-700 border-red-200'
             };
-            const labels = {
-                'active': 'Ativo',
-                'overdue': 'Inadimplente',
-                'suspended': 'Suspenso',
-                'inactive': 'Inativo'
-            };
-            const s = status || 'inactive';
-            return `<span class="px-2 py-1 rounded-full text-xs font-medium border ${styles[s] || styles['inactive']}">
-                ${labels[s] || s}
+            const s = situacaoKey || 'avulso';
+            return `<span class="px-2 py-1 rounded-full text-xs font-medium border ${styles[s] || styles['avulso']}">
+                ${situacaoLabel || s}
             </span>`;
         }
 
