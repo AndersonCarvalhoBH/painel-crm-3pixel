@@ -123,7 +123,27 @@ class BillingManager {
         if ($value <= 0) {
             throw new Exception("Valor da assinatura deve ser maior que zero");
         }
-        
+
+        // Salvaguarda anti-duplicidade: isto so e chamado quando o banco local acha
+        // que o cliente NAO tem assinatura (asaas_subscription_id vazio). Isso pode
+        // acontecer mesmo quando uma assinatura ATIVA de verdade ja existe no Asaas
+        // (referencia local perdida por suspensao/edicao manual/bug antigo) - nesse
+        // caso, criar direto gera uma SEGUNDA cobranca duplicada pro cliente. Por
+        // isso verificamos no Asaas antes de criar, e reaproveitamos se achar uma.
+        $existingId = $this->findActiveSubscriptionOnAsaas($customerId);
+        if ($existingId) {
+            // Reaproveita a assinatura já existente e sincroniza o valor pro que acabou
+            // de ser calculado, em vez de deixar o valor antigo desatualizado.
+            try {
+                $this->updateSubscriptionOnAsaas($existingId, $value);
+            } catch (Exception $e) {
+                // Não falha a operação inteira só por causa da sincronização do valor —
+                // o que importa aqui é ter evitado a duplicata.
+                error_log("Aviso: assinatura {$existingId} reaproveitada mas falhou ao sincronizar valor: " . $e->getMessage());
+            }
+            return $existingId;
+        }
+
         // Mapear ciclos do banco para Asaas
         $cycleMap = [
             'weekly' => 'WEEKLY',
@@ -179,14 +199,38 @@ class BillingManager {
         ];
         
         $response = $this->makeAsaasRequest('POST', '/subscriptions', $data);
-        
+
         if (!$response['success']) {
             throw new Exception("Erro ao criar assinatura no Asaas: " . $response['error']);
         }
-        
+
         return $response['data']['id'];
     }
-    
+
+    /**
+     * Verifica no Asaas se o cliente ja tem uma assinatura ATIVA, mesmo que o banco
+     * local nao tenha o id salvo. Usado por createSubscriptionOnAsaas() para nao
+     * criar uma assinatura duplicada. Retorna o id da assinatura encontrada ou null.
+     *
+     * Propositalmente FALHA (lanca excecao) se a consulta ao Asaas der erro, em vez
+     * de assumir "nao existe" e seguir criando - preferimos travar a acao a arriscar
+     * cobrar o cliente duas vezes.
+     */
+    private function findActiveSubscriptionOnAsaas($customerId) {
+        if (empty($customerId)) {
+            return null;
+        }
+
+        $response = $this->makeAsaasRequest('GET', '/subscriptions?customer=' . urlencode($customerId) . '&status=ACTIVE&limit=5');
+
+        if (!$response['success']) {
+            throw new Exception("Nao foi possivel verificar assinaturas existentes no Asaas antes de criar uma nova: " . ($response['error'] ?? 'erro desconhecido'));
+        }
+
+        $items = $response['data']['data'] ?? [];
+        return $items[0]['id'] ?? null;
+    }
+
     /**
      * Atualizar valor da assinatura no Asaas
      */
