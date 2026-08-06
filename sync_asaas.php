@@ -8,6 +8,7 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/config.php';
+require_once __DIR__ . '/helpers/automation_helper.php';
 
 $config = require __DIR__ . '/config/config.php';
 $apiKey = $config['asaas']['api_key'] ?? '';
@@ -161,11 +162,9 @@ function ensureClientLogin($pdo, $client) {
         return;
     }
 
-    $defaultPassword = preg_replace('/\D/', '', $client['cpf_cnpj'] ?? '');
-    if (empty($defaultPassword)) {
-        $defaultPassword = bin2hex(random_bytes(4));
-    }
-
+    // Senha inicial aleatória (não é mais comunicada por e-mail — o cliente define a
+    // própria senha pelo link de "Boas-vindas" abaixo, igual ao fluxo de "Esqueci a senha").
+    $defaultPassword = bin2hex(random_bytes(16));
     $hashedPassword = password_hash($defaultPassword, PASSWORD_DEFAULT);
 
     $stmt = $pdo->prepare("
@@ -181,6 +180,30 @@ function ensureClientLogin($pdo, $client) {
     $userId = $pdo->lastInsertId();
     $stmt = $pdo->prepare("UPDATE clients SET user_id = ? WHERE id = ?");
     $stmt->execute([$userId, $client['id']]);
+
+    // Dispara o e-mail de boas-vindas com um link de "defina sua senha" (mesmo mecanismo
+    // de token usado por forgot_password_cliente.php/reset_password_cliente.php) — nunca
+    // enviamos senha nenhuma por e-mail.
+    try {
+        $resetToken = bin2hex(random_bytes(32));
+        $expires = date('Y-m-d H:i:s', strtotime('+7 days'));
+        $pdo->prepare("UPDATE users SET reset_token = ?, reset_token_expires = ? WHERE id = ?")
+            ->execute([$resetToken, $expires, $userId]);
+
+        global $config;
+        $baseUrl = rtrim($config['app']['url'] ?? 'https://painel.3pixeldesign.com.br', '/');
+
+        if (function_exists('triggerAutomation')) {
+            triggerAutomation('client.welcome', [
+                'client' => ['id' => $client['id'], 'name' => $client['name'], 'email' => $client['email']],
+                'email' => $client['email'],
+                'set_password_link' => $baseUrl . '/reset_password_cliente.php?token=' . $resetToken,
+                'login_url' => $baseUrl . '/login_cliente.php'
+            ]);
+        }
+    } catch (Throwable $e) {
+        // Nao bloquear a sincronizacao por falha no envio do e-mail de boas-vindas.
+    }
 }
 ?>
 <?php

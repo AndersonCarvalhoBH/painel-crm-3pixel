@@ -84,16 +84,39 @@ try {
     error_log("Public Register: New Client Created. ID: " . ($result['client_id'] ?? 'unknown'));
 
     // Send Welcome Email (tenta automação configurada antes do e-mail padrão)
+    // Nunca enviamos a senha por e-mail — o cliente define a própria senha pelo link
+    // de "Boas-vindas" abaixo, usando o mesmo mecanismo de token de
+    // forgot_password_cliente.php/reset_password_cliente.php.
     try {
+        $baseUrl = rtrim($config['app']['url'] ?? '', '/');
+        $setPasswordLink = $baseUrl . '/login_cliente.php';
+
+        try {
+            $pdoUser = Database::getInstance()->getConnection();
+            $stmtUser = $pdoUser->prepare("SELECT id FROM users WHERE email = ? AND role = 'client' LIMIT 1");
+            $stmtUser->execute([$data['email']]);
+            $newUserId = $stmtUser->fetchColumn();
+
+            if ($newUserId) {
+                $resetToken = bin2hex(random_bytes(32));
+                $expires = date('Y-m-d H:i:s', strtotime('+7 days'));
+                $pdoUser->prepare("UPDATE users SET reset_token = ?, reset_token_expires = ? WHERE id = ?")
+                    ->execute([$resetToken, $expires, $newUserId]);
+                $setPasswordLink = $baseUrl . '/reset_password_cliente.php?token=' . $resetToken;
+            }
+        } catch (Throwable $e) {
+            error_log("Falha ao gerar link de definicao de senha: " . $e->getMessage());
+        }
+
         $welcomeCtx = [
             'client' => ['id' => $result['client_id'], 'name' => $data['name'], 'email' => $data['email']],
             'email' => $data['email'],
-            'password' => $result['default_password'] ?? '',
-            'login_url' => rtrim($config['app']['url'] ?? '', '/') . '/login_cliente.php'
+            'set_password_link' => $setPasswordLink,
+            'login_url' => $baseUrl . '/login_cliente.php'
         ];
         $welcomeTriggered = function_exists('triggerAutomation') ? triggerAutomation('client.welcome', $welcomeCtx) : false;
         if (!$welcomeTriggered) {
-            sendWelcomeEmail($data['name'], $data['email'], $result['default_password']);
+            sendWelcomeEmail($data['name'], $data['email'], $setPasswordLink);
         }
         error_log("Welcome email sent.");
     } catch(Exception $e) {
@@ -128,28 +151,23 @@ try {
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 }
 
-function sendWelcomeEmail($name, $email, $password) {
+function sendWelcomeEmail($name, $email, $setPasswordLink) {
     global $config;
     $mailSender = new MailSender();
-    
+
     $loginUrl = ($config['app']['url'] ?? '') . '/login_cliente.php';
-    $companyName = '3 Pixel Design'; 
+    $setPasswordLink = $setPasswordLink ?: $loginUrl;
+    $companyName = '3 Pixel Design';
 
     $subject = "Bem-vindo à $companyName!";
-    
+
     $html = "
     <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
         <h2 style='color: #2563eb;'>Bem-vindo, $name!</h2>
         <p>Seu cadastro foi realizado com sucesso em nossa plataforma.</p>
-        <p>Aqui estão suas credenciais de acesso:</p>
-        <div style='background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;'>
-            <p><strong>Login:</strong> $email</p>
-            <p><strong>Senha:</strong> $password</p>
-            <p style='font-size: 12px; color: #6b7280;'>(Sua senha inicial é seu CPF/CNPJ sem pontuação)</p>
-        </div>
-        <p>Acesse o painel para gerenciar seus projetos e faturas:</p>
+        <p>Seu login é o e-mail <strong>$email</strong>. Clique no botão abaixo pra definir sua senha e acessar o painel:</p>
         <p style='text-align: center;'>
-            <a href='$loginUrl' style='background-color: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;'>Acessar Painel</a>
+            <a href='$setPasswordLink' style='background-color: #2563eb; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;'>Definir minha senha</a>
         </p>
         <p style='margin-top: 30px; font-size: 12px; color: #9ca3af;'>Se você não realizou este cadastro, entre em contato conosco imediatamente.</p>
     </div>

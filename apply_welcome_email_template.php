@@ -4,10 +4,14 @@
  * atualiza o template "Boas-vindas - Cliente" existente (email_templates,
  * evento client.welcome) com o novo layout aprovado.
  *
- * Variaveis disponiveis nesse contexto (ver api_public_register.php e
- * classes/EmailTemplateRenderer.php::injectGlobalVars):
- *   {{cliente.nome}}, {{cliente.email}}, {{email}}, {{password}}, {{login_url}}
+ * Variaveis disponiveis nesse contexto (ver api_public_register.php,
+ * sync_asaas.php::ensureClientLogin e classes/EmailTemplateRenderer.php::injectGlobalVars):
+ *   {{cliente.nome}}, {{cliente.email}}, {{email}}, {{set_password_link}}, {{login_url}}
  *   {{company_name}}, {{company_email}}, {{site_url}}, {{logo_url}}, {{ano_atual}}
+ *
+ * NUNCA usar {{password}} — o cliente define a propria senha pelo link de
+ * token (mesmo mecanismo de forgot_password_cliente.php/reset_password_cliente.php),
+ * nunca recebe senha em texto puro por e-mail.
  *
  * body_html aqui NAO tem <!DOCTYPE>/<html> de proposito: o renderer
  * (EmailTemplateRenderer::buildFullEmail) detecta isso e envolve o
@@ -33,7 +37,7 @@ $bodyHtml = <<<'HTML'
 <p>A partir de agora você pode acompanhar tudo o que fazemos pra você em um só lugar: projetos, hospedagem, financeiro e suporte — direto pelo nosso Painel do Cliente, 24 horas por dia.</p>
 
 <div style="text-align:center; margin:28px 0;">
-  <a href="{{login_url}}" class="btn btn-primary">Acessar o Painel →</a>
+  <a href="{{set_password_link}}" class="btn btn-primary">Definir minha senha e acessar →</a>
 </div>
 
 <div class="info-box">
@@ -45,7 +49,7 @@ $bodyHtml = <<<'HTML'
         <div style="width:22px; height:22px; background-color:#6366f1; color:#fff; border-radius:50%; text-align:center; line-height:22px; font-size:11px; font-weight:700;">1</div>
       </td>
       <td style="padding-bottom:12px; font-size:14px; line-height:1.5;">
-        <strong>E-mail:</strong> {{email}}
+        Clique no botão acima pra criar sua senha (o link expira em alguns dias, por segurança).
       </td>
     </tr>
     <tr>
@@ -53,7 +57,7 @@ $bodyHtml = <<<'HTML'
         <div style="width:22px; height:22px; background-color:#6366f1; color:#fff; border-radius:50%; text-align:center; line-height:22px; font-size:11px; font-weight:700;">2</div>
       </td>
       <td style="padding-bottom:12px; font-size:14px; line-height:1.5;">
-        <strong>Senha inicial:</strong> <code style="background:#e2e8f0; padding:2px 6px; border-radius:4px;">{{password}}</code> — geralmente seu CPF ou CNPJ, somente números.
+        Depois disso é só entrar em <a href="{{login_url}}">{{login_url}}</a> com o e-mail <strong>{{email}}</strong> e a senha que você acabou de criar.
       </td>
     </tr>
     <tr>
@@ -61,7 +65,7 @@ $bodyHtml = <<<'HTML'
         <div style="width:22px; height:22px; background-color:#6366f1; color:#fff; border-radius:50%; text-align:center; line-height:22px; font-size:11px; font-weight:700;">3</div>
       </td>
       <td style="font-size:14px; line-height:1.5;">
-        Quer trocar sua senha? Não é obrigatório, mas se preferir, clique em <strong>"Esqueceu a senha?"</strong> na tela de login.
+        Se o link expirar ou você esquecer a senha depois, é só clicar em <strong>"Esqueceu a senha?"</strong> na tela de login.
       </td>
     </tr>
   </table>
@@ -116,11 +120,11 @@ $bodyHtml = <<<'HTML'
 HTML;
 
 $bodyText = "Ola {{cliente.nome}}! Seu acesso ao Painel do Cliente 3 Pixel Design esta liberado.\n\n"
-    . "Acesse: {{login_url}}\n\n"
+    . "Defina sua senha: {{set_password_link}}\n\n"
     . "Como fazer login:\n"
-    . "1. E-mail: {{email}}\n"
-    . "2. Senha inicial: {{password}} (geralmente seu CPF ou CNPJ, somente numeros)\n"
-    . "3. Nao e obrigatorio trocar a senha, mas se quiser, use 'Esqueceu a senha?' na tela de login.\n\n"
+    . "1. Clique no link acima pra criar sua senha (expira em alguns dias, por seguranca).\n"
+    . "2. Depois, entre em {{login_url}} com o e-mail {{email}} e a senha que voce criou.\n"
+    . "3. Se o link expirar ou voce esquecer a senha depois, use 'Esqueceu a senha?' na tela de login.\n\n"
     . "O que voce encontra no Painel: Dashboard, Projetos, Financeiro, Suporte e Reunioes.\n";
 
 $subject = 'Seu acesso ao Painel do Cliente está liberado! 🎉';
