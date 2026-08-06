@@ -7,17 +7,22 @@
  * Variaveis disponiveis nesse contexto (ver api_public_register.php,
  * sync_asaas.php::ensureClientLogin e classes/EmailTemplateRenderer.php::injectGlobalVars):
  *   {{cliente.nome}}, {{cliente.email}}, {{email}}, {{set_password_link}}, {{login_url}}
- *   {{company_name}}, {{company_email}}, {{site_url}}, {{logo_url}}, {{ano_atual}}
+ *   {{ano_atual}}
  *
  * NUNCA usar {{password}} — o cliente define a propria senha pelo link de
  * token (mesmo mecanismo de forgot_password_cliente.php/reset_password_cliente.php),
  * nunca recebe senha em texto puro por e-mail.
  *
- * body_html aqui NAO tem <!DOCTYPE>/<html> de proposito: o renderer
- * (EmailTemplateRenderer::buildFullEmail) detecta isso e envolve o
- * conteudo automaticamente com o cabecalho/rodape padrao (logo real,
- * classes .btn/.info-box/.data-table ja definidas no <style> dele) —
- * mesma moldura que todos os outros e-mails do sistema usam.
+ * body_html aqui é um documento HTML completo (com <!DOCTYPE>), de proposito:
+ * EmailTemplateRenderer::buildFullEmail() detecta isso e usa o conteudo tal
+ * qual, sem tentar envolver com o cabecalho/rodape padrao. Motivo: aquele
+ * wrapper padrao depende de classes CSS (.btn, .info-box) definidas num
+ * <style> que só é injetado na hora do envio real — a tela "Visualizar
+ * Template" do admin não simula isso, então um body_html baseado em classes
+ * aparece quebrado ali (foi o que aconteceu na primeira versao deste script).
+ * Um documento autocontido com estilo 100% inline funciona igual em
+ * qualquer lugar: nesta previa, no cliente de e-mail do destinatario, e em
+ * clientes que removem tags <style> (Outlook classico, por exemplo).
  */
 
 session_start();
@@ -33,90 +38,152 @@ if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
 header('Content-Type: text/plain; charset=utf-8');
 
 $bodyHtml = <<<'HTML'
-<h1 style="margin:0 0 16px 0;">Olá, {{cliente.nome}}! Seu acesso ao Painel está liberado 🎉</h1>
-<p>A partir de agora você pode acompanhar tudo o que fazemos pra você em um só lugar: projetos, hospedagem, financeiro e suporte — direto pelo nosso Painel do Cliente, 24 horas por dia.</p>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seu Painel do Cliente — 3 Pixel Design</title>
+</head>
+<body style="margin:0; padding:0; background-color:#f1f5f9; font-family:'Segoe UI', Arial, sans-serif; color:#1e293b;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9; padding:32px 12px;">
+<tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px; width:100%; background-color:#ffffff; border-radius:16px; overflow:hidden; box-shadow:0 4px 24px rgba(0,0,0,0.06);">
 
-<div style="text-align:center; margin:28px 0;">
-  <a href="{{set_password_link}}" class="btn btn-primary">Definir minha senha e acessar →</a>
-</div>
-
-<div class="info-box">
-  <h3 style="margin:0 0 14px 0; font-size:16px;">🔑 Como fazer login</h3>
-
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-    <tr>
-      <td style="width:30px; vertical-align:top; padding-bottom:12px;">
-        <div style="width:22px; height:22px; background-color:#6366f1; color:#fff; border-radius:50%; text-align:center; line-height:22px; font-size:11px; font-weight:700;">1</div>
-      </td>
-      <td style="padding-bottom:12px; font-size:14px; line-height:1.5;">
-        Clique no botão acima pra criar sua senha (o link expira em alguns dias, por segurança).
-      </td>
-    </tr>
-    <tr>
-      <td style="width:30px; vertical-align:top; padding-bottom:12px;">
-        <div style="width:22px; height:22px; background-color:#6366f1; color:#fff; border-radius:50%; text-align:center; line-height:22px; font-size:11px; font-weight:700;">2</div>
-      </td>
-      <td style="padding-bottom:12px; font-size:14px; line-height:1.5;">
-        Depois disso é só entrar em <a href="{{login_url}}">{{login_url}}</a> com o e-mail <strong>{{email}}</strong> e a senha que você acabou de criar.
-      </td>
-    </tr>
-    <tr>
-      <td style="width:30px; vertical-align:top;">
-        <div style="width:22px; height:22px; background-color:#6366f1; color:#fff; border-radius:50%; text-align:center; line-height:22px; font-size:11px; font-weight:700;">3</div>
-      </td>
-      <td style="font-size:14px; line-height:1.5;">
-        Se o link expirar ou você esquecer a senha depois, é só clicar em <strong>"Esqueceu a senha?"</strong> na tela de login.
-      </td>
-    </tr>
-  </table>
-</div>
-
-<h2 style="margin:28px 0 16px 0; font-size:16px;">🧭 O que você encontra no Painel</h2>
-
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
   <tr>
-    <td style="width:38px; vertical-align:top; padding:8px 0;">
-      <div style="width:30px; height:30px; background-color:#eef2ff; color:#6366f1; border-radius:8px; text-align:center; line-height:30px; font-size:14px;">🏠</div>
-    </td>
-    <td style="padding:8px 0; font-size:14px; line-height:1.5;">
-      <strong>Dashboard</strong> — visão geral: seus projetos ativos, valor total, projetos recentes e um resumo se está tudo em dia com o financeiro.
+    <td style="background:linear-gradient(135deg,#4f46e5,#7c3aed); padding:40px 32px; text-align:center;">
+      <div style="color:#ffffff; font-size:22px; font-weight:800; letter-spacing:0.5px;">3 PIXEL DESIGN</div>
+      <div style="color:#e0e7ff; font-size:14px; margin-top:4px;">Painel do Cliente</div>
     </td>
   </tr>
+
   <tr>
-    <td style="width:38px; vertical-align:top; padding:8px 0;">
-      <div style="width:30px; height:30px; background-color:#eef2ff; color:#6366f1; border-radius:8px; text-align:center; line-height:30px; font-size:14px;">📁</div>
-    </td>
-    <td style="padding:8px 0; font-size:14px; line-height:1.5;">
-      <strong>Projetos</strong> — todos os seus sites e sistemas. Clique em qualquer projeto pra ver detalhes, hospedagem, tarefas em andamento, arquivos, contratos e propostas.
+    <td style="padding:36px 32px 8px 32px;">
+      <h1 style="margin:0 0 16px 0; font-size:22px; color:#0f172a;">Olá, {{cliente.nome}}! Seu acesso está liberado 🎉</h1>
+      <p style="margin:0 0 12px 0; font-size:15px; line-height:1.6; color:#334155;">
+        A partir de agora você pode acompanhar tudo o que fazemos pra você em um só lugar: projetos, hospedagem, financeiro e suporte — direto pelo nosso Painel do Cliente, 24 horas por dia.
+      </p>
     </td>
   </tr>
+
   <tr>
-    <td style="width:38px; vertical-align:top; padding:8px 0;">
-      <div style="width:30px; height:30px; background-color:#eef2ff; color:#6366f1; border-radius:8px; text-align:center; line-height:30px; font-size:14px;">💳</div>
-    </td>
-    <td style="padding:8px 0; font-size:14px; line-height:1.5;">
-      <strong>Financeiro</strong> — suas faturas pagas, pendentes e vencidas, com todo o histórico. Dá pra pagar direto por ali via Pix, cartão ou boleto.
+    <td style="padding:16px 32px 32px 32px; text-align:center;">
+      <a href="{{set_password_link}}" style="display:inline-block; background-color:#4f46e5; color:#ffffff; text-decoration:none; font-weight:700; font-size:15px; padding:14px 36px; border-radius:10px;">
+        Definir minha senha e acessar →
+      </a>
     </td>
   </tr>
+
   <tr>
-    <td style="width:38px; vertical-align:top; padding:8px 0;">
-      <div style="width:30px; height:30px; background-color:#eef2ff; color:#6366f1; border-radius:8px; text-align:center; line-height:30px; font-size:14px;">🎧</div>
-    </td>
-    <td style="padding:8px 0; font-size:14px; line-height:1.5;">
-      <strong>Suporte</strong> — abra chamados quando precisar de ajuda e acompanhe o andamento de cada solicitação até a resolução.
+    <td style="padding:0 32px 8px 32px;">
+      <div style="background-color:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:24px;">
+        <h2 style="margin:0 0 16px 0; font-size:16px; color:#0f172a;">🔑 Como fazer login</h2>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          <tr>
+            <td style="width:32px; vertical-align:top; padding-bottom:14px;">
+              <div style="width:24px; height:24px; background-color:#4f46e5; color:#fff; border-radius:50%; text-align:center; line-height:24px; font-size:12px; font-weight:700;">1</div>
+            </td>
+            <td style="padding-bottom:14px; font-size:14px; line-height:1.5; color:#334155;">
+              Clique no botão acima pra criar sua senha (o link expira em alguns dias, por segurança).
+            </td>
+          </tr>
+          <tr>
+            <td style="width:32px; vertical-align:top; padding-bottom:14px;">
+              <div style="width:24px; height:24px; background-color:#4f46e5; color:#fff; border-radius:50%; text-align:center; line-height:24px; font-size:12px; font-weight:700;">2</div>
+            </td>
+            <td style="padding-bottom:14px; font-size:14px; line-height:1.5; color:#334155;">
+              Depois disso é só entrar em <a href="{{login_url}}" style="color:#4f46e5;">{{login_url}}</a> com o e-mail <strong>{{email}}</strong> e a senha que você acabou de criar.
+            </td>
+          </tr>
+          <tr>
+            <td style="width:32px; vertical-align:top;">
+              <div style="width:24px; height:24px; background-color:#4f46e5; color:#fff; border-radius:50%; text-align:center; line-height:24px; font-size:12px; font-weight:700;">3</div>
+            </td>
+            <td style="font-size:14px; line-height:1.5; color:#334155;">
+              Se o link expirar ou você esquecer a senha depois, é só clicar em <strong>"Esqueceu a senha?"</strong> na tela de login.
+            </td>
+          </tr>
+        </table>
+      </div>
     </td>
   </tr>
+
   <tr>
-    <td style="width:38px; vertical-align:top; padding:8px 0;">
-      <div style="width:30px; height:30px; background-color:#eef2ff; color:#6366f1; border-radius:8px; text-align:center; line-height:30px; font-size:14px;">🎥</div>
-    </td>
-    <td style="padding:8px 0; font-size:14px; line-height:1.5;">
-      <strong>Reuniões</strong> — agende uma videochamada com a gente quando quiser bater um papo sobre o seu projeto.
+    <td style="padding:28px 32px 8px 32px;">
+      <h2 style="margin:0 0 16px 0; font-size:16px; color:#0f172a;">🧭 O que você encontra no Painel</h2>
     </td>
   </tr>
+
+  <tr>
+    <td style="padding:0 32px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;">
+        <tr>
+          <td style="width:40px; vertical-align:top; padding:10px 0;">
+            <div style="width:32px; height:32px; background-color:#eef2ff; color:#4f46e5; border-radius:8px; text-align:center; line-height:32px; font-size:15px;">🏠</div>
+          </td>
+          <td style="padding:10px 0; font-size:14px; color:#334155; line-height:1.5;">
+            <strong style="color:#0f172a;">Dashboard</strong> — visão geral: seus projetos ativos, valor total, projetos recentes e um resumo se está tudo em dia com o financeiro.
+          </td>
+        </tr>
+        <tr>
+          <td style="width:40px; vertical-align:top; padding:10px 0;">
+            <div style="width:32px; height:32px; background-color:#eef2ff; color:#4f46e5; border-radius:8px; text-align:center; line-height:32px; font-size:15px;">📁</div>
+          </td>
+          <td style="padding:10px 0; font-size:14px; color:#334155; line-height:1.5;">
+            <strong style="color:#0f172a;">Projetos</strong> — todos os seus sites e sistemas. Clique em qualquer projeto pra ver detalhes, hospedagem, tarefas em andamento, arquivos, contratos e propostas.
+          </td>
+        </tr>
+        <tr>
+          <td style="width:40px; vertical-align:top; padding:10px 0;">
+            <div style="width:32px; height:32px; background-color:#eef2ff; color:#4f46e5; border-radius:8px; text-align:center; line-height:32px; font-size:15px;">💳</div>
+          </td>
+          <td style="padding:10px 0; font-size:14px; color:#334155; line-height:1.5;">
+            <strong style="color:#0f172a;">Financeiro</strong> — suas faturas pagas, pendentes e vencidas, com todo o histórico. Dá pra pagar direto por ali via Pix, cartão ou boleto.
+          </td>
+        </tr>
+        <tr>
+          <td style="width:40px; vertical-align:top; padding:10px 0;">
+            <div style="width:32px; height:32px; background-color:#eef2ff; color:#4f46e5; border-radius:8px; text-align:center; line-height:32px; font-size:15px;">🎧</div>
+          </td>
+          <td style="padding:10px 0; font-size:14px; color:#334155; line-height:1.5;">
+            <strong style="color:#0f172a;">Suporte</strong> — abra chamados quando precisar de ajuda e acompanhe o andamento de cada solicitação até a resolução.
+          </td>
+        </tr>
+        <tr>
+          <td style="width:40px; vertical-align:top; padding:10px 0;">
+            <div style="width:32px; height:32px; background-color:#eef2ff; color:#4f46e5; border-radius:8px; text-align:center; line-height:32px; font-size:15px;">🎥</div>
+          </td>
+          <td style="padding:10px 0; font-size:14px; color:#334155; line-height:1.5;">
+            <strong style="color:#0f172a;">Reuniões</strong> — agende uma videochamada com a gente quando quiser bater um papo sobre o seu projeto.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+
+  <tr>
+    <td style="padding:8px 32px 32px 32px;">
+      <p style="margin:0; font-size:14px; line-height:1.6; color:#334155;">
+        Qualquer dúvida pra acessar, é só responder este e-mail que a gente te ajuda. 💬
+      </p>
+    </td>
+  </tr>
+
+  <tr>
+    <td style="background-color:#0f172a; padding:24px 32px; text-align:center;">
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        © {{ano_atual}} 3 Pixel Design. Todos os direitos reservados.<br>
+        Este e-mail foi enviado porque você é cliente da 3 Pixel Design.
+      </div>
+    </td>
+  </tr>
+
 </table>
-
-<p style="margin-top:24px;">Qualquer dúvida pra acessar, é só responder este e-mail que a gente te ajuda. 💬</p>
+</td></tr>
+</table>
+</body>
+</html>
 HTML;
 
 $bodyText = "Ola {{cliente.nome}}! Seu acesso ao Painel do Cliente 3 Pixel Design esta liberado.\n\n"
@@ -147,7 +214,7 @@ try {
     $upd = $pdo->prepare("UPDATE email_templates SET subject = ?, body_html = ?, body_text = ?, status = 'published', updated_at = NOW() WHERE id = ?");
     $upd->execute([$subject, $bodyHtml, $bodyText, $tpl['id']]);
 
-    echo "OK - template atualizado com o novo layout e marcado como 'published'.\n";
+    echo "OK - template atualizado (versao autocontida, estilo inline) e marcado como 'published'.\n";
 } catch (Throwable $e) {
     echo "ERRO: " . $e->getMessage() . "\n";
 }
