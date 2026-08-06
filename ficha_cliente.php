@@ -175,11 +175,21 @@ try {
     require_once __DIR__ . '/helpers/client_situacao_helper.php';
     $hadBillingHistory = false;
     try {
-        $stmtHist = $pdo->prepare("SELECT EXISTS(SELECT 1 FROM billing_logs WHERE client_id = ? AND old_value > 0) AS teve");
+        $stmtHist = $pdo->prepare("
+            SELECT EXISTS (
+                SELECT 1 FROM projects p2
+                LEFT JOIN (
+                    SELECT project_id, MAX(id) AS max_id FROM project_billing GROUP BY project_id
+                ) pbx2 ON pbx2.project_id = p2.id
+                LEFT JOIN project_billing pb2 ON pb2.id = pbx2.max_id
+                WHERE p2.client_id = ?
+                  AND (pb2.id IS NULL OR pb2.mode IN ('PLAN', 'MANUAL'))
+            ) AS teve
+        ");
         $stmtHist->execute([$clientId]);
         $hadBillingHistory = (bool) $stmtHist->fetchColumn();
     } catch (Throwable $e) {
-        // billing_logs pode não existir em ambientes antigos — degrada para "sem histórico".
+        // project_billing pode não existir em ambientes antigos — degrada para "sem histórico".
     }
     $situacaoCliente = resolveClientSituacao($client['status'], $client['current_subscription_value'] ?? 0, $hadBillingHistory);
 

@@ -36,13 +36,30 @@ class ClientesReportBuilder implements ReportBuilderInterface {
     }
 
     /**
-     * EXISTS SQL que indica se o cliente já teve algum valor de assinatura > 0 no
-     * histórico (billing_logs) — usado para distinguir Assinatura Cancelada de Avulso
-     * quando current_subscription_value está zerado hoje. Mantenha em sincronia com
-     * helpers/client_situacao_helper.php::fetchClientsWithBillingHistory().
+     * EXISTS SQL que indica se algum projeto do cliente já teve cobrança recorrente
+     * real configurada (project_billing.mode PLAN/MANUAL na config mais recente, ou
+     * nenhuma linha em project_billing — que por padrão do sistema conta como PLAN,
+     * ver api_projects.php) — usado para distinguir Assinatura Cancelada de Avulso
+     * quando current_subscription_value está zerado hoje.
+     *
+     * NÃO usa billing_logs: a suspensão automática (cron_suspension.php ->
+     * BillingManager::suspendClientProjects()) zera o valor do cliente sem nunca
+     * gravar um log, então old_value>0 em billing_logs não é confiável aqui.
+     *
+     * Mantenha em sincronia com helpers/client_situacao_helper.php::fetchClientsWithBillingHistory().
      */
     private function hadBillingHistorySql(string $alias = 'c'): string {
-        return "EXISTS (SELECT 1 FROM billing_logs bl WHERE bl.client_id = {$alias}.id AND bl.old_value > 0)";
+        return "
+            EXISTS (
+                SELECT 1 FROM projects p2
+                LEFT JOIN (
+                    SELECT project_id, MAX(id) AS max_id FROM project_billing GROUP BY project_id
+                ) pbx2 ON pbx2.project_id = p2.id
+                LEFT JOIN project_billing pb2 ON pb2.id = pbx2.max_id
+                WHERE p2.client_id = {$alias}.id
+                  AND (pb2.id IS NULL OR pb2.mode IN ('PLAN', 'MANUAL'))
+            )
+        ";
     }
 
     /**

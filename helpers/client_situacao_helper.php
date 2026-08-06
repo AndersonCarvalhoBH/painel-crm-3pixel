@@ -9,8 +9,13 @@
  *     database/create_projects_architecture.sql). É a fonte de verdade de
  *     "esse cliente paga uma assinatura de manutenção hoje" — não a tabela
  *     avulsa `subscriptions`, que fica desatualizada em relação a isso.
- *   - histórico em billing_logs (old_value > 0) — indica que o cliente já
- *     pagou uma assinatura no passado, mesmo que hoje o valor esteja zerado.
+ *   - histórico de billing (project_billing.mode) — indica que algum projeto do
+ *     cliente já foi configurado com plano/cobrança recorrente (mode PLAN ou
+ *     MANUAL) em algum momento, mesmo que hoje esteja cancelado/suspenso e
+ *     contribua R$0 para o total. NÃO usamos billing_logs pra isso: suspensão
+ *     automática (cron_suspension.php -> BillingManager::suspendClientProjects())
+ *     zera o projeto sem nunca gravar um log, então old_value>0 no billing_logs
+ *     não é confiável pra detectar "já teve assinatura".
  *
  * Prioridade (do mais urgente para o mais neutro):
  *   1. Suspenso             -> clients.status = 'suspended'
@@ -18,8 +23,8 @@
  *   2. Inadimplente         -> clients.status = 'overdue'
  *                              (automático via webhook_asaas.php::processarPagamentoVencido)
  *   3. Assinatura Ativa     -> current_subscription_value > 0 (tem projeto(s) ativo(s) com plano/cobrança)
- *   4. Assinatura Cancelada -> valor atual é zero, mas já teve valor > 0 no histórico (billing_logs)
- *   5. Avulso               -> nunca teve nenhum valor de assinatura (só serviços pontuais)
+ *   4. Assinatura Cancelada -> valor atual é zero, mas algum projeto já teve mode PLAN/MANUAL
+ *   5. Avulso               -> nenhum projeto jamais teve plano/cobrança recorrente configurada
  *
  * Mantenha esta lógica em sincronia com o CASE SQL equivalente em
  * classes/Reports/ClientesReportBuilder.php (a consulta em lote usa SQL puro
@@ -27,7 +32,7 @@
  *
  * @param string|null $clientStatus              valor bruto de clients.status
  * @param float|null  $currentSubscriptionValue   clients.current_subscription_value
- * @param bool        $hadBillingHistory          true se já existiu um valor > 0 no passado (billing_logs)
+ * @param bool        $hadBillingHistory          true se algum projeto do cliente já teve mode PLAN/MANUAL
  * @return array{key:string,label:string,color:string}
  */
 function resolveClientSituacao(?string $clientStatus, $currentSubscriptionValue, bool $hadBillingHistory): array {
@@ -50,24 +55,32 @@ function resolveClientSituacao(?string $clientStatus, $currentSubscriptionValue,
 }
 
 /**
- * Busca em lote os ids de clientes que já tiveram um valor de assinatura > 0
- * no histórico de billing_logs — usado para distinguir "Assinatura Cancelada"
- * de "Avulso" quando current_subscription_value está zerado hoje.
+ * Busca em lote os ids de clientes que têm (ou já tiveram) algum projeto com
+ * cobrança recorrente real: mode = 'PLAN'/'MANUAL' na configuração de billing
+ * mais recente do projeto, OU nenhuma linha em project_billing (o projeto usa
+ * o plan_id padrão dele, que por convenção do sistema conta como PLAN —
+ * ver api_projects.php: "$mode = $row['billing_mode_db'] ?? 'PLAN';").
+ * Só NÃO conta quando o projeto foi explicitamente marcado mode='NONE'
+ * (avulso, via "Sem Plano" ou "Sem cobrança").
  * Retorna um mapa [client_id => true] pronto para consultar com isset().
  */
 function fetchClientsWithBillingHistory(PDO $pdo): array {
     $map = [];
     try {
         $stmt = $pdo->query("
-            SELECT DISTINCT client_id
-            FROM billing_logs
-            WHERE old_value > 0
+            SELECT DISTINCT p.client_id
+            FROM projects p
+            LEFT JOIN (
+                SELECT project_id, MAX(id) AS max_id FROM project_billing GROUP BY project_id
+            ) pbx ON pbx.project_id = p.id
+            LEFT JOIN project_billing pb ON pb.id = pbx.max_id
+            WHERE pb.id IS NULL OR pb.mode IN ('PLAN', 'MANUAL')
         ");
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $clientId) {
             $map[(int) $clientId] = true;
         }
     } catch (Throwable $e) {
-        // Tabela billing_logs pode não existir em ambientes antigos — degrada para "sem histórico".
+        // Tabela project_billing pode não existir em ambientes antigos — degrada para "sem histórico".
     }
     return $map;
 }
