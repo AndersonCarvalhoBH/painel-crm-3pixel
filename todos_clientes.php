@@ -168,7 +168,6 @@ include __DIR__ . '/partials/admin_layout_end.php';
 
                 if (data.success) {
                     allClients = data.clients;
-                    updateStats(allClients);
                     applyFilters();
                 } else {
                     Swal.fire('Erro', 'Falha ao carregar clientes: ' + (data.message || 'Erro desconhecido'), 'error');
@@ -213,6 +212,7 @@ include __DIR__ . '/partials/admin_layout_end.php';
                 return matchesSearch && matchesStatus && matchesOrigin;
             });
 
+            updateStats(filtered);
             renderTable(filtered);
         }
 
