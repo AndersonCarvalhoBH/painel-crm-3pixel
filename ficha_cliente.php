@@ -3059,6 +3059,25 @@ function generateClientDocument(e) {
         }
 
 
+        // Situação de assinatura por PROJETO (Assinatura Ativa/Cancelada, Avulso, Suspenso) —
+        // mesma taxonomia de helpers/client_situacao_helper.php, mas aplicada a um projeto
+        // individual em vez do total agregado do cliente. Um projeto "Avulso" (sem cobrança
+        // recorrente) não impede outro projeto do mesmo cliente de ser "Assinatura Ativa" —
+        // o badge do cliente reflete a soma de todos os projetos, este badge reflete só este.
+        function computeProjectSituacao(project) {
+            if (project.status === 'suspended') {
+                return { label: 'Suspenso', className: 'bg-orange-100 text-orange-700' };
+            }
+            if (project.status === 'inactive') {
+                return { label: 'Assinatura Cancelada', className: 'bg-gray-100 text-gray-700' };
+            }
+            const value = parseFloat(project.monthly_value) || 0;
+            if (value > 0) {
+                return { label: 'Assinatura Ativa', className: 'bg-emerald-100 text-emerald-700' };
+            }
+            return { label: 'Avulso', className: 'bg-blue-100 text-blue-700' };
+        }
+
         function renderProjects(projects) {
             const tbody = document.getElementById('projectsTableBody');
             if (!tbody) return;
@@ -3094,6 +3113,8 @@ function generateClientDocument(e) {
                     billingValue = 0;
                 }
 
+                const projectSituacao = computeProjectSituacao(project);
+
                 const billingBtn = isAdmin ? `
                     <button onclick="showModalBilling(${project.id}, '${safeProjectName}')" class="text-green-600 hover:text-green-700 mr-2" title="Financeiro e Parcelas">
                          <i class="fas fa-file-invoice-dollar"></i>
@@ -3124,7 +3145,12 @@ function generateClientDocument(e) {
                             </div>
                         </td>
                         <td class="py-4 px-4 whitespace-nowrap">
-                            <span class="text-sm text-gray-700">${billingLabel}</span>
+                            <div class="flex flex-col gap-1">
+                                <span class="text-sm text-gray-700">${billingLabel}</span>
+                                <span class="inline-flex w-fit px-1.5 py-0.5 rounded text-[10px] font-semibold ${projectSituacao.className}">
+                                    ${projectSituacao.label}
+                                </span>
+                            </div>
                         </td>
                         <td class="py-4 px-4 whitespace-nowrap">
                             <span class="text-sm font-medium text-gray-900">${formatCurrency(billingValue)}</span>
