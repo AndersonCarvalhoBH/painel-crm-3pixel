@@ -170,7 +170,19 @@ try {
         header('Location: admin.php');
         exit;
     }
-    
+
+    // Situação do cliente (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente)
+    require_once __DIR__ . '/helpers/client_situacao_helper.php';
+    $hadBillingHistory = false;
+    try {
+        $stmtHist = $pdo->prepare("SELECT EXISTS(SELECT 1 FROM billing_logs WHERE client_id = ? AND old_value > 0) AS teve");
+        $stmtHist->execute([$clientId]);
+        $hadBillingHistory = (bool) $stmtHist->fetchColumn();
+    } catch (Throwable $e) {
+        // billing_logs pode não existir em ambientes antigos — degrada para "sem histórico".
+    }
+    $situacaoCliente = resolveClientSituacao($client['status'], $client['current_subscription_value'] ?? 0, $hadBillingHistory);
+
     // Buscar planos disponíveis
     $planValueColumn = getPlanValueColumn($pdo);
     $planActiveColumn = getPlanActiveColumn($pdo);
@@ -1213,24 +1225,20 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                 <span class="text-sm text-gray-600">Situação</span>
                                 <div class="flex items-center gap-2">
                                     <?php
-                                    $statusBadge = [
-                                        'active'   => 'bg-green-100 text-green-700',
-                                        'overdue'  => 'bg-red-100 text-red-700',
-                                        'inactive' => 'bg-gray-100 text-gray-700',
-                                        'suspended'=> 'bg-orange-100 text-orange-700',
+                                    // Situação (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente) —
+                                    // ver helpers/client_situacao_helper.php::resolveClientSituacao().
+                                    $situacaoBadgeClass = [
+                                        'suspended'              => 'bg-orange-100 text-orange-700',
+                                        'overdue'                => 'bg-red-100 text-red-700',
+                                        'subscription_active'    => 'bg-green-100 text-green-700',
+                                        'subscription_cancelled' => 'bg-gray-100 text-gray-700',
+                                        'avulso'                 => 'bg-blue-100 text-blue-700',
                                     ];
-                                    $statusLabel = [
-                                        'active'   => 'Ativo',
-                                        'overdue'  => 'Inadimplente',
-                                        'inactive' => 'Inativo',
-                                        'suspended'=> 'Suspenso',
-                                    ];
-                                    $cs = $client['status'] ?? 'inactive';
-                                    $badgeClass = $statusBadge[$cs] ?? 'bg-gray-100 text-gray-700';
-                                    $badgeLabel = $statusLabel[$cs] ?? ucfirst($cs);
+                                    $badgeClass = $situacaoBadgeClass[$situacaoCliente['key']] ?? 'bg-gray-100 text-gray-700';
+                                    $badgeLabel = $situacaoCliente['label'];
                                     ?>
-                                    <span id="clientStatusBadge" class="px-2 py-1 <?= $badgeClass ?> rounded-full text-xs font-medium">
-                                        <?= $badgeLabel ?>
+                                    <span id="clientStatusBadge" class="px-2 py-1 <?= $badgeClass ?> rounded-full text-xs font-medium" title="Status bruto: <?= htmlspecialchars($client['status'] ?? '-') ?>">
+                                        <?= htmlspecialchars($badgeLabel) ?>
                                     </span>
                                     <!-- Dropdown para alterar status manualmente -->
                                     <div class="relative" id="statusDropdownWrapper">
@@ -3668,19 +3676,11 @@ function loadWhmPackages() {
                 });
                 const data = await res.json();
                 if (data.success) {
-                    // Atualizar badge sem recarregar a página
-                    const badge = document.getElementById('clientStatusBadge');
-                    const badgeClasses = {
-                        'active':    'bg-green-100 text-green-700',
-                        'overdue':   'bg-red-100 text-red-700',
-                        'inactive':  'bg-gray-100 text-gray-700',
-                        'suspended': 'bg-orange-100 text-orange-700'
-                    };
-                    if (badge) {
-                        badge.className = `px-2 py-1 ${badgeClasses[novoStatus] || 'bg-gray-100 text-gray-700'} rounded-full text-xs font-medium`;
-                        badge.textContent = labels[novoStatus] || novoStatus;
-                    }
-                    Swal.fire('Atualizado!', `Status alterado para ${labels[novoStatus]}.`, 'success');
+                    // O badge mostra a "situação" (Assinatura Ativa/Cancelada, Avulso, Suspenso,
+                    // Inadimplente), que depende do status bruto + valor de assinatura do cliente —
+                    // recarrega a página para recalcular certo em vez de tentar adivinhar no JS.
+                    await Swal.fire('Atualizado!', `Status alterado para ${labels[novoStatus]}.`, 'success');
+                    location.reload();
                 } else {
                     Swal.fire('Erro', data.message || 'Falha ao alterar status.', 'error');
                 }

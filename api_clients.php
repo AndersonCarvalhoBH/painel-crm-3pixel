@@ -52,17 +52,22 @@ switch ($action) {
             require_once __DIR__ . '/helpers/client_situacao_helper.php';
 
             $stmt = $pdo->query("
-                SELECT id, name, email, cpf_cnpj, phone, status, origin, created_at
+                SELECT id, name, email, cpf_cnpj, phone, status, origin, current_subscription_value, created_at
                 FROM clients
                 ORDER BY name ASC
             ");
             $clients = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             // Situação (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente) — combina
-            // clients.status com a assinatura de manutenção mais recente do cliente.
-            $latestSubByClient = fetchLatestSubscriptionStatusByClient($pdo);
+            // clients.status com o valor de assinatura ativo do cliente (soma dos projetos
+            // ativos, mantida por BillingManager::recalculateClientSubscription()).
+            $billingHistory = fetchClientsWithBillingHistory($pdo);
             foreach ($clients as &$c) {
-                $situacao = resolveClientSituacao($c['status'], $latestSubByClient[(int) $c['id']] ?? null);
+                $situacao = resolveClientSituacao(
+                    $c['status'],
+                    $c['current_subscription_value'],
+                    isset($billingHistory[(int) $c['id']])
+                );
                 $c['situacao_key'] = $situacao['key'];
                 $c['situacao_label'] = $situacao['label'];
                 $c['situacao_color'] = $situacao['color'];

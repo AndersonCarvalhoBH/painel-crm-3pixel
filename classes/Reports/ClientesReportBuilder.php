@@ -36,27 +36,29 @@ class ClientesReportBuilder implements ReportBuilderInterface {
     }
 
     /**
-     * Subquery correlacionada que traz o status da assinatura de manutenção mais recente
-     * do cliente (ou NULL se ele nunca teve nenhuma). Usada para derivar a "situação" do
-     * cliente: Assinatura Ativa / Assinatura Cancelada / Avulso — combinada com c.status
-     * para Suspenso / Inadimplente. Mantenha em sincronia com helpers/client_situacao_helper.php.
+     * EXISTS SQL que indica se o cliente já teve algum valor de assinatura > 0 no
+     * histórico (billing_logs) — usado para distinguir Assinatura Cancelada de Avulso
+     * quando current_subscription_value está zerado hoje. Mantenha em sincronia com
+     * helpers/client_situacao_helper.php::fetchClientsWithBillingHistory().
      */
-    private function latestSubStatusSql(string $alias = 'c'): string {
-        return "(SELECT s.status FROM subscriptions s WHERE s.client_id = {$alias}.id ORDER BY s.id DESC LIMIT 1)";
+    private function hadBillingHistorySql(string $alias = 'c'): string {
+        return "EXISTS (SELECT 1 FROM billing_logs bl WHERE bl.client_id = {$alias}.id AND bl.old_value > 0)";
     }
 
     /**
-     * CASE SQL que resolve o rótulo (em pt-BR) da situação do cliente. Ver prioridade
-     * completa em helpers/client_situacao_helper.php::resolveClientSituacao().
+     * CASE SQL que resolve o rótulo (em pt-BR) da situação do cliente. current_subscription_value
+     * é a soma ao vivo do valor mensal dos projetos ativos do cliente (mantida por
+     * BillingManager::recalculateClientSubscription()) — não a tabela avulsa `subscriptions`.
+     * Ver prioridade completa em helpers/client_situacao_helper.php::resolveClientSituacao().
      */
     private function situacaoCaseSql(string $alias = 'c'): string {
-        $latestSub = $this->latestSubStatusSql($alias);
+        $hadHistory = $this->hadBillingHistorySql($alias);
         return "
             CASE
                 WHEN LOWER({$alias}.status) = 'suspended' THEN 'Suspenso'
                 WHEN LOWER({$alias}.status) = 'overdue' THEN 'Inadimplente'
-                WHEN {$latestSub} = 'active' THEN 'Assinatura Ativa'
-                WHEN {$latestSub} IS NOT NULL THEN 'Assinatura Cancelada'
+                WHEN {$alias}.current_subscription_value > 0 THEN 'Assinatura Ativa'
+                WHEN {$hadHistory} THEN 'Assinatura Cancelada'
                 ELSE 'Avulso'
             END
         ";
@@ -104,12 +106,12 @@ class ClientesReportBuilder implements ReportBuilderInterface {
 
         // KPIs — baseados na "situação" do cliente (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente).
         // Ver prioridade completa em helpers/client_situacao_helper.php::resolveClientSituacao().
-        $latestSub = $this->latestSubStatusSql('c');
+        $hadHistory = $this->hadBillingHistorySql('c');
         $kpiSql = "
             SELECT
-                SUM(CASE WHEN LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} = 'active' THEN 1 ELSE 0 END) AS clientes_ativos,
+                SUM(CASE WHEN LOWER(c.status) NOT IN ('suspended', 'overdue') AND c.current_subscription_value > 0 THEN 1 ELSE 0 END) AS clientes_ativos,
                 SUM(CASE WHEN c.created_at BETWEEN '{$dtIni}' AND '{$dtFim}' THEN 1 ELSE 0 END) AS novos_periodo,
-                SUM(CASE WHEN LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} IS NOT NULL AND {$latestSub} != 'active' THEN 1 ELSE 0 END) AS clientes_cancelados,
+                SUM(CASE WHEN LOWER(c.status) NOT IN ('suspended', 'overdue') AND COALESCE(c.current_subscription_value, 0) <= 0 AND {$hadHistory} THEN 1 ELSE 0 END) AS clientes_cancelados,
                 SUM(CASE WHEN LOWER(c.status) IN ('suspended', 'overdue') THEN 1 ELSE 0 END) AS clientes_problema
             FROM clients c
             {$whereSql}
@@ -248,7 +250,7 @@ class ClientesReportBuilder implements ReportBuilderInterface {
         if (!empty($filters['status'])) {
             // Filtro pela "situação" do cliente — ver prioridade completa em
             // helpers/client_situacao_helper.php::resolveClientSituacao().
-            $latestSub = $this->latestSubStatusSql('c');
+            $hadHistory = $this->hadBillingHistorySql('c');
             $statusVal = strtolower($filters['status']);
             switch ($statusVal) {
                 case 'suspended':
@@ -260,13 +262,13 @@ class ClientesReportBuilder implements ReportBuilderInterface {
                     $where[] = "LOWER(c.status) = 'overdue'";
                     break;
                 case 'subscription_active':
-                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} = 'active'";
+                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND c.current_subscription_value > 0";
                     break;
                 case 'subscription_cancelled':
-                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} IS NOT NULL AND {$latestSub} != 'active'";
+                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND COALESCE(c.current_subscription_value, 0) <= 0 AND {$hadHistory}";
                     break;
                 case 'avulso':
-                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND {$latestSub} IS NULL";
+                    $where[] = "LOWER(c.status) NOT IN ('suspended', 'overdue') AND COALESCE(c.current_subscription_value, 0) <= 0 AND NOT {$hadHistory}";
                     break;
                 default:
                     // Compatibilidade com valores antigos/desconhecidos: filtra pelo status bruto.
