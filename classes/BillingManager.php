@@ -724,7 +724,87 @@ class BillingManager {
             throw $e;
         }
     }
-    
+
+    /**
+     * Marca o projeto como "Sem Plano" (avulso): zera a cobrança recorrente dele
+     * (project_billing.mode = 'NONE') sem alterar o status do projeto nem cancelar
+     * a assinatura no Asaas caso outros projetos do cliente ainda tenham cobrança.
+     * O plan_id do projeto é mantido (é NOT NULL/FK obrigatória em `projects`) só
+     * para referência de qual foi o último plano — quem decide o valor cobrado é
+     * project_billing.mode, e 'NONE' sempre contribui R$ 0 no total do cliente.
+     */
+    public function setProjectNoPlan($projectId, $createdBy = null) {
+        $this->pdo->beginTransaction();
+
+        try {
+            $stmt = $this->pdo->prepare("SELECT * FROM projects WHERE id = :id");
+            $stmt->execute(['id' => $projectId]);
+            $project = $stmt->fetch();
+
+            if (!$project) {
+                throw new Exception("Projeto não encontrado");
+            }
+
+            $clientId = $project['client_id'];
+
+            $stmt = $this->pdo->prepare("SELECT * FROM clients WHERE id = :id");
+            $stmt->execute(['id' => $clientId]);
+            $client = $stmt->fetch();
+
+            $oldTotal = $client['current_subscription_value'] ?? 0;
+
+            if ($this->projectBillingExists()) {
+                $stmt = $this->pdo->prepare("
+                    INSERT INTO project_billing (
+                        project_id, mode, plan_id, manual_amount, currency, billing_cycle,
+                        next_billing_date, grace_period_days, is_active
+                    ) VALUES (:project_id, 'NONE', NULL, NULL, 'BRL', 'MONTHLY', NULL, 0, 1)
+                    ON DUPLICATE KEY UPDATE mode = 'NONE', manual_amount = NULL, is_active = 1
+                ");
+                $stmt->execute(['project_id' => $projectId]);
+            }
+
+            $newTotal = $this->calculateClientTotal($clientId);
+
+            // Atualizar assinatura no Asaas (mesma lógica de changeProjectPlan)
+            if (!empty($client['asaas_subscription_id'])) {
+                if ($newTotal > 0) {
+                    $this->updateSubscriptionOnAsaas($client['asaas_subscription_id'], $newTotal);
+                } else {
+                    $this->cancelSubscriptionOnAsaas($client['asaas_subscription_id']);
+                    $stmt = $this->pdo->prepare("UPDATE clients SET asaas_subscription_id = NULL WHERE id = :id");
+                    $stmt->execute(['id' => $clientId]);
+                }
+            }
+
+            $stmt = $this->pdo->prepare("
+                UPDATE clients SET current_subscription_value = :value WHERE id = :id
+            ");
+            $stmt->execute(['value' => $newTotal, 'id' => $clientId]);
+
+            $this->logBillingChange(
+                $clientId,
+                $oldTotal,
+                $newTotal,
+                "Projeto marcado como avulso (sem plano): {$project['name']}",
+                $projectId,
+                $createdBy
+            );
+
+            $this->pdo->commit();
+
+            return [
+                'success' => true,
+                'old_total' => $oldTotal,
+                'new_total' => $newTotal
+            ];
+
+        } catch (Exception $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
     /**
      * FLUXO 4: Desativar projeto
      */

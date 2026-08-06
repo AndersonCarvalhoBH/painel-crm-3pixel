@@ -426,6 +426,26 @@ try {
             $newPlanId = $input['new_plan_id'] ?? null;
             if (!$id || !$newPlanId) throw new Exception('Dados incompletos');
 
+            // "Sem Plano" (avulso): zera a cobrança recorrente do projeto em vez de trocar de plano.
+            if ($newPlanId === 'NONE') {
+                if ($billingManager) {
+                    $result = $billingManager->setProjectNoPlan($id, $_SESSION['user_id']);
+                    echo json_encode($result);
+                } else if ($hasBilling) {
+                    $pdo->prepare("
+                        INSERT INTO project_billing
+                        (project_id, mode, plan_id, manual_amount, billing_cycle, next_billing_date, grace_period_days, is_active, created_at)
+                        VALUES (?, 'NONE', NULL, NULL, 'MONTHLY', NULL, 0, 1, NOW())
+                        ON DUPLICATE KEY UPDATE mode = 'NONE', plan_id = NULL, manual_amount = NULL
+                    ")->execute([$id]);
+                    $logger->info('billing', "Projeto #$id marcado como avulso/sem plano (sem sync asaas)");
+                    echo json_encode(['success' => true]);
+                } else {
+                    throw new Exception('Sistema de cobranca indisponivel para marcar como avulso');
+                }
+                break;
+            }
+
             if ($billingManager) {
                 $result = $billingManager->changeProjectPlan($id, $newPlanId, $_SESSION['user_id']);
                 echo json_encode($result);
@@ -435,17 +455,17 @@ try {
                      $stmt = $pdo->prepare("SELECT * FROM project_billing WHERE project_id = ? ORDER BY id DESC LIMIT 1");
                      $stmt->execute([$id]);
                      $current = $stmt->fetch(PDO::FETCH_ASSOC);
-                     
+
                      $pdo->prepare("
-                        INSERT INTO project_billing 
+                        INSERT INTO project_billing
                         (project_id, mode, plan_id, manual_amount, billing_cycle, next_billing_date, grace_period_days, is_active, created_at)
                         VALUES (?, 'PLAN', ?, NULL, ?, ?, ?, ?, NOW())
-                        ON DUPLICATE KEY UPDATE 
-                            mode = 'PLAN', 
-                            plan_id = VALUES(plan_id), 
+                        ON DUPLICATE KEY UPDATE
+                            mode = 'PLAN',
+                            plan_id = VALUES(plan_id),
                             manual_amount = NULL
                      ")->execute([
-                         $id, $newPlanId, 
+                         $id, $newPlanId,
                          $current['billing_cycle'] ?? 'MONTHLY',
                          $current['next_billing_date'] ?? null,
                          $current['grace_period_days'] ?? 0,

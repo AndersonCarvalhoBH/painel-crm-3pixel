@@ -2899,6 +2899,18 @@ function generateClientDocument(e) {
             `;
             document.body.appendChild(modal);
             await fillPlanSelect('editProjectNewPlan', project.plan_id);
+            // Opção "Sem Plano" (avulso) — não vem de fillPlanSelect pois não é um plano real,
+            // é um jeito de zerar a cobrança recorrente deste projeto.
+            const noPlanOption = document.createElement('option');
+            noPlanOption.value = 'NONE';
+            noPlanOption.textContent = '— Sem Plano (Avulso) —';
+            const editProjectSelect = document.getElementById('editProjectNewPlan');
+            if (editProjectSelect) {
+                editProjectSelect.appendChild(noPlanOption);
+                if (project.billing_mode === 'NONE') {
+                    noPlanOption.selected = true;
+                }
+            }
         }
 
         function closeEditProjectModal() {
@@ -3046,7 +3058,11 @@ function generateClientDocument(e) {
                 alert('Selecione um plano');
                 return;
             }
-            if (!confirm('Deseja mudar o plano deste projeto?\n\nA assinatura no Asaas será atualizada automaticamente com o novo valor.')) {
+            const isNoPlan = newPlanId === 'NONE';
+            const confirmMsg = isNoPlan
+                ? 'Deseja marcar este projeto como avulso (sem plano)?\n\nA cobrança recorrente deste projeto será zerada. Se o cliente não tiver outros projetos com plano, a assinatura no Asaas será cancelada.'
+                : 'Deseja mudar o plano deste projeto?\n\nA assinatura no Asaas será atualizada automaticamente com o novo valor.';
+            if (!confirm(confirmMsg)) {
                 return;
             }
             await fetchJson('api_projects.php?action=change_plan', {
