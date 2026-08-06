@@ -786,8 +786,9 @@ try {
             if (!$asaasSubscriptionId && !empty($proj['client_asaas_sub_id'])) {
                 $asaasSubscriptionId = $proj['client_asaas_sub_id'];
             }
-            // Fallback: tenta no project_billing
-            if (!$asaasSubscriptionId && $hasBilling) {
+            // Fallback: tenta no project_billing (coluna nao existe em todos os ambientes -
+            // project_billing nunca grava asaas_subscription_id, entao isso e so defensivo).
+            if (!$asaasSubscriptionId && $hasBilling && safeColumnExists($pdo, 'project_billing', 'asaas_subscription_id')) {
                 $stmtPB = $pdo->prepare("SELECT asaas_subscription_id FROM project_billing WHERE project_id = ? ORDER BY id DESC LIMIT 1");
                 $stmtPB->execute([$projectId]);
                 $pb = $stmtPB->fetch(PDO::FETCH_ASSOC);
