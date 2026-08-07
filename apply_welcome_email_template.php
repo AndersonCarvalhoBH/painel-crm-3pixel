@@ -6,7 +6,9 @@
  *
  * Variaveis disponiveis nesse contexto (ver api_public_register.php,
  * sync_asaas.php::ensureClientLogin e classes/EmailTemplateRenderer.php::injectGlobalVars):
- *   {{cliente.nome}}, {{cliente.email}}, {{email}}, {{set_password_link}}, {{login_url}}
+ *   {{cliente.nome}}, {{cliente.email}}, {{set_password_link}}, {{login_url}}
+ *   (evite {{email}} solto — a tela "Visualizar Template" do admin so preenche
+ *   o contexto "cliente.*" no preview, entao {{email}} aparece sem substituir ali)
  *   {{ano_atual}}
  *
  * NUNCA usar {{password}} — o cliente define a propria senha pelo link de
@@ -86,7 +88,7 @@ $bodyHtml = <<<'HTML'
               <div style="width:24px; height:24px; background-color:#4f46e5; color:#fff; border-radius:50%; text-align:center; line-height:24px; font-size:12px; font-weight:700;">1</div>
             </td>
             <td style="padding-bottom:14px; font-size:14px; line-height:1.5; color:#334155;">
-              <strong>E-mail:</strong> use o mesmo e-mail que você já usa com a gente (o mesmo do cadastro/Asaas): <strong>{{email}}</strong>.
+              <strong>E-mail:</strong> use o mesmo e-mail que você já usa com a gente (o mesmo do cadastro/Asaas): <strong>{{cliente.email}}</strong>.
             </td>
           </tr>
           <tr>
@@ -191,7 +193,7 @@ $bodyText = "Seu acesso ao Painel do Cliente 3 Pixel Design esta liberado!\n\n"
     . "Ola, {{cliente.nome}}! A partir de agora voce pode acompanhar projetos, hospedagem, financeiro e suporte direto pelo Painel do Cliente.\n\n"
     . "Acessar o Painel: {{set_password_link}}\n\n"
     . "Como fazer login:\n"
-    . "1. E-mail: use o mesmo e-mail que voce ja usa com a gente: {{email}}.\n"
+    . "1. E-mail: use o mesmo e-mail que voce ja usa com a gente: {{cliente.email}}.\n"
     . "2. Senha: clique no link acima para criar a sua - e rapido, e voce escolhe a senha que quiser.\n"
     . "3. O link expira em alguns dias. Se isso acontecer ou voce esquecer a senha depois, use 'Esqueceu a senha?' na tela de login ({{login_url}}).\n\n"
     . "O que voce encontra no Painel: Dashboard, Projetos, Financeiro, Suporte e Reunioes.\n";
