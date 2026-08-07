@@ -23,7 +23,12 @@ $hideValues = userMustHideClientValues();
 
 try {
     $pdo = Database::getInstance()->getConnection();
-    
+
+    // Restrição "ver só alocados" — usada nas colunas Projetos em Andamento /
+    // Tarefas em Aberto / Chamados em Aberto (ver seções 5, 6 e 7 abaixo).
+    $scopedToAllocated = userMustScopeToAllocatedProjects();
+    $allocatedProjectIds = $scopedToAllocated ? getAllocatedProjectIds($pdo, $_SESSION['user_id']) : [];
+
     // 1. FINANCEIRO (Asaas API)
     $envFile = __DIR__ . '/.env';
     $apiKey = '';
@@ -337,66 +342,102 @@ try {
     
     // 5. PROJETOS EM ANDAMENTO (para coluna 1)
     // Usa lifecycle_status para filtrar projetos que NÃO estão concluídos/cancelados
+    // Restrição "ver só alocados": só projetos em que o usuário está em
+    // project_members. Sem nenhum projeto alocado, a coluna fica vazia.
     $projetosAtivos = [];
-    try {
-        $stmt = $pdo->query("
-            SELECT p.id, p.name, c.name as client_name, p.lifecycle_status
-            FROM projects p
-            LEFT JOIN clients c ON p.client_id = c.id
-            WHERE p.deleted_at IS NULL 
-            AND (p.lifecycle_status IS NULL 
-               OR p.lifecycle_status NOT IN ('COMPLETED', 'CANCELED'))
-            ORDER BY p.updated_at DESC
-            LIMIT 10
-        ");
-        $projetosAtivos = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    } catch (Exception $e) {}
-    
-    // 6. TAREFAS ABERTAS (para coluna 2)
-    $tarefasAbertas = [];
-    try {
-        $stmt = $pdo->query("
-            SELECT t.id, t.title, t.priority, t.due_date, p.name as project_name
-            FROM project_tasks t
-            LEFT JOIN projects p ON t.project_id = p.id
-            WHERE t.status IN ('not_started', 'in_progress', 'pending')
-            AND (p.id IS NULL OR p.deleted_at IS NULL)
-            ORDER BY 
-                CASE t.priority 
-                    WHEN 'urgent' THEN 1 
-                    WHEN 'high' THEN 2 
-                    WHEN 'medium' THEN 3 
-                    ELSE 4 
-                END,
-                t.due_date ASC
-            LIMIT 10
-        ");
-        $tarefasAbertas = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    } catch (Exception $e) {}
-    
-    // 7. CHAMADOS ABERTOS (para coluna 3)
-    $chamadosAbertos = [];
-    try {
-        $stmt = $pdo->query("
-            SELECT s.id, s.subject, s.priority, c.name as client_name
-            FROM support_tickets s
-            LEFT JOIN clients c ON s.client_id = c.id
-            WHERE s.status IN ('open', 'pending', 'in_progress')
-            ORDER BY 
-                CASE s.priority 
-                    WHEN 'urgent' THEN 1 
-                    WHEN 'high' THEN 2 
-                    WHEN 'medium' THEN 3 
-                    ELSE 4 
-                END,
-                s.created_at DESC
-            LIMIT 10
-        ");
-        $chamadosAbertos = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    } catch (Exception $e) {
-        // Tabela support_tickets pode não existir
+    if (!$scopedToAllocated || !empty($allocatedProjectIds)) {
+        try {
+            $sql = "
+                SELECT p.id, p.name, c.name as client_name, p.lifecycle_status
+                FROM projects p
+                LEFT JOIN clients c ON p.client_id = c.id
+                WHERE p.deleted_at IS NULL
+                AND (p.lifecycle_status IS NULL
+                   OR p.lifecycle_status NOT IN ('COMPLETED', 'CANCELED'))
+            ";
+            $paramsProj = [];
+            if ($scopedToAllocated) {
+                $sql .= " AND p.id IN (" . implode(',', array_fill(0, count($allocatedProjectIds), '?')) . ")";
+                $paramsProj = $allocatedProjectIds;
+            }
+            $sql .= " ORDER BY p.updated_at DESC LIMIT 10";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($paramsProj);
+            $projetosAtivos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {}
     }
-    
+
+    // 6. TAREFAS ABERTAS (para coluna 2)
+    // Restrição "ver só alocados": só tarefas de projetos alocados (tarefa sem
+    // projeto não conta, já que não dá pra confirmar a alocação).
+    $tarefasAbertas = [];
+    if (!$scopedToAllocated || !empty($allocatedProjectIds)) {
+        try {
+            $sql = "
+                SELECT t.id, t.title, t.priority, t.due_date, p.name as project_name
+                FROM project_tasks t
+                LEFT JOIN projects p ON t.project_id = p.id
+                WHERE t.status IN ('not_started', 'in_progress', 'pending')
+                AND (p.id IS NULL OR p.deleted_at IS NULL)
+            ";
+            $paramsTask = [];
+            if ($scopedToAllocated) {
+                $sql .= " AND t.project_id IN (" . implode(',', array_fill(0, count($allocatedProjectIds), '?')) . ")";
+                $paramsTask = $allocatedProjectIds;
+            }
+            $sql .= "
+                ORDER BY
+                    CASE t.priority
+                        WHEN 'urgent' THEN 1
+                        WHEN 'high' THEN 2
+                        WHEN 'medium' THEN 3
+                        ELSE 4
+                    END,
+                    t.due_date ASC
+                LIMIT 10
+            ";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($paramsTask);
+            $tarefasAbertas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {}
+    }
+
+    // 7. CHAMADOS ABERTOS (para coluna 3)
+    // Restrição "ver só alocados": só chamados de projetos alocados (mesma
+    // regra de 'chamados_apenas_alocados' em api_tickets.php).
+    $chamadosAbertos = [];
+    if (!$scopedToAllocated || !empty($allocatedProjectIds)) {
+        try {
+            $sql = "
+                SELECT s.id, s.subject, s.priority, c.name as client_name
+                FROM support_tickets s
+                LEFT JOIN clients c ON s.client_id = c.id
+                WHERE s.status IN ('open', 'pending', 'in_progress')
+            ";
+            $paramsTick = [];
+            if ($scopedToAllocated) {
+                $sql .= " AND s.project_id IN (" . implode(',', array_fill(0, count($allocatedProjectIds), '?')) . ")";
+                $paramsTick = $allocatedProjectIds;
+            }
+            $sql .= "
+                ORDER BY
+                    CASE s.priority
+                        WHEN 'urgent' THEN 1
+                        WHEN 'high' THEN 2
+                        WHEN 'medium' THEN 3
+                        ELSE 4
+                    END,
+                    s.created_at DESC
+                LIMIT 10
+            ";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($paramsTick);
+            $chamadosAbertos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Exception $e) {
+            // Tabela support_tickets pode não existir
+        }
+    }
+
     // 8. SUPORTE/TICKETS (estatísticas)
     $suporte = [
         'abertos' => 0,

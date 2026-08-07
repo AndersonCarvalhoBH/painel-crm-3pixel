@@ -214,7 +214,11 @@ include __DIR__ . '/partials/admin_layout_start.php';
 <script>
 const userPermissionsList = [
     { key: 'dashboard', label: 'Dashboard' },
+    { key: 'leads', label: 'Leads e Propostas' },
     { key: 'clientes', label: 'Clientes' },
+    { key: 'tarefas', label: 'Tarefas' },
+    { key: 'meetings', label: 'Reunioes' },
+    { key: 'minha_agenda', label: 'Minha Agenda' },
     { key: 'planos', label: 'Planos' },
     { key: 'assinaturas', label: 'Assinaturas' },
     { key: 'hospedagem', label: 'Hospedagem' },

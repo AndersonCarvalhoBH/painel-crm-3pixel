@@ -32,6 +32,8 @@ require_once __DIR__ . '/classes/MailSender.php';
 require_once __DIR__ . '/helpers/notification_helper.php';
 require_once __DIR__ . '/helpers/automation_helper.php';
 require_once __DIR__ . '/classes/Logger.php';
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 // Validar token de autenticação do webhook (configurado em Configurações > Integrações > Asaas).
 // O Asaas envia esse token no header "asaas-access-token" quando configurado no painel dele.
@@ -203,9 +205,10 @@ function processarPagamentoConfirmado($pdo, $data) {
     // Registrar log de pagamento
     registrarLogPagamento($pdo, $paymentId, $customerId, $value, $status, 'Pagamento confirmado via webhook');
 
-    // Notificar Admins
+    // Notificar Admins (exceto quem tem 'clientes_ocultar_valores' marcado —
+    // essa notificação expõe valor pago)
     try {
-        $admins = $pdo->query("SELECT id FROM users WHERE role = 'admin' AND status = 'active'")->fetchAll(PDO::FETCH_COLUMN);
+        $admins = getFinancialNotificationRecipients($pdo);
         foreach ($admins as $adminId) {
             sendNotification(
                 $adminId,
@@ -532,9 +535,9 @@ function processarAssinaturaCriada($pdo, $data) {
                 } catch (Exception $e) { error_log("Erro ao enviar email assinatura: " . $e->getMessage()); }
             }
 
-            // Notificar Admins
+            // Notificar Admins (exceto quem tem 'clientes_ocultar_valores' marcado)
             try {
-                $admins = $pdo->query("SELECT id FROM users WHERE role = 'admin' AND status = 'active'")->fetchAll(PDO::FETCH_COLUMN);
+                $admins = getFinancialNotificationRecipients($pdo);
                 foreach ($admins as $adminId) {
                     sendNotification(
                         $adminId,

@@ -227,22 +227,28 @@ if (!function_exists('sidebarHideBriefingDocumentos')) {
         <?php endif; ?>
 
         <!-- Tarefas -->
+        <?php if (canShowMenu('tarefas')): ?>
         <a href="tarefas" class="menu-item flex items-center px-3 py-2.5 rounded-lg group transition-all duration-200 <?= menuClass('tarefas', $activeMenu) ?>" title="Tarefas">
             <i class="fas fa-tasks fa-fw text-lg w-6 <?= $activeMenu === 'tarefas' ? 'text-white' : 'text-gray-400 group-hover:text-blue-600' ?>"></i>
             <span class="ml-3 font-medium sidebar-text">Tarefas</span>
         </a>
+        <?php endif; ?>
 
         <!-- Reuniões -->
+        <?php if (canShowMenu('meetings')): ?>
         <a href="meetings" class="menu-item flex items-center px-3 py-2.5 rounded-lg group transition-all duration-200 <?= menuClass('meetings', $activeMenu) ?>" title="Reuniões">
             <i class="fas fa-video fa-fw text-lg w-6 <?= $activeMenu === 'meetings' ? 'text-white' : 'text-gray-400 group-hover:text-blue-600' ?>"></i>
             <span class="ml-3 font-medium sidebar-text text-red-600">Reuniões</span>
         </a>
+        <?php endif; ?>
 
         <!-- Minha Agenda (disponibilidade) -->
+        <?php if (canShowMenu('minha_agenda')): ?>
         <a href="minha_agenda" class="menu-item flex items-center px-3 py-2.5 rounded-lg group transition-all duration-200 <?= menuClass('minha_agenda', $activeMenu) ?>" title="Minha Agenda">
             <i class="fas fa-calendar-check fa-fw text-lg w-6 <?= $activeMenu === 'minha_agenda' ? 'text-white' : 'text-gray-400 group-hover:text-blue-600' ?>"></i>
             <span class="ml-3 font-medium sidebar-text">Minha Agenda</span>
         </a>
+        <?php endif; ?>
 
         <!-- Usuários -->
         <?php if (canShowMenu('usuarios')): ?>

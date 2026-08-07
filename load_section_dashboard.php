@@ -5,6 +5,18 @@ ini_set('default_charset', 'UTF-8');
 // Obter nome do usuário logado
 $userName = $_SESSION['user_name'] ?? 'Usuário';
 
+// KPIs financeiros/company-wide (Recebido, MRR, Inadimplentes, Calendário
+// Executivo, gráfico Financeiro, Atividade Recente) só pra Administrador
+// total — qualquer Tipo de Usuário restrito (Web Design etc.) não vê essa
+// parte do dashboard, independente de quais permissoes tem marcadas.
+if (!function_exists('getUserRestrictions')) {
+    $permFile = __DIR__ . '/config/permissions.php';
+    if (file_exists($permFile)) require_once $permFile;
+    $helperFile = __DIR__ . '/helpers/permission_restrictions.php';
+    if (file_exists($helperFile)) require_once $helperFile;
+}
+$isFullAdmin = function_exists('getUserRestrictions') ? getUserRestrictions()['full_admin'] : true;
+
 // Saudação baseada na hora
 $hour = (int)date('H');
 if ($hour < 12) {
@@ -51,8 +63,9 @@ if ($hour < 12) {
 
 <div class="p-3 sm:p-6 md:p-8 space-y-4 sm:space-y-6 md:space-y-8 bg-gray-50">
     
-    <!-- KPIs Principais (2 Colunas em Mobile) -->
-    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-6">
+    <!-- KPIs Principais (2 Colunas em Mobile) — só Administrador total: mostra
+         faturamento, MRR e inadimplência da empresa inteira. -->
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-6<?= $isFullAdmin ? '' : ' hidden' ?>">
         <!-- Recebido Hoje -->
         <div class="bg-white rounded-2xl border border-slate-100 p-4 sm:p-6 shadow-card card-hover group">
             <div class="flex items-start justify-between mb-2 sm:mb-4 gap-2">
@@ -222,8 +235,8 @@ if ($hour < 12) {
         </div>
     </div>
 
-    <!-- Calendário Executivo + Gráfico Financeiro -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <!-- Calendário Executivo + Gráfico Financeiro — só Administrador total. -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8<?= $isFullAdmin ? '' : ' hidden' ?>">
         
         <!-- CALENDÁRIO EXECUTIVO -->
         <div class="bg-white rounded-2xl border border-slate-100 shadow-card card-hover overflow-hidden">
@@ -404,8 +417,9 @@ if ($hour < 12) {
         </div>
     </div>
 
-    <!-- Timeline de Atividades -->
-    <div class="bg-white rounded-2xl border border-slate-100 shadow-card card-hover p-6">
+    <!-- Timeline de Atividades — lista clientes/projetos criados em toda a
+         empresa, só Administrador total. -->
+    <div class="bg-white rounded-2xl border border-slate-100 shadow-card card-hover p-6<?= $isFullAdmin ? '' : ' hidden' ?>">
         <div class="flex items-center justify-between mb-6">
             <h3 class="text-lg font-bold text-slate-900">Atividade Recente</h3>
             <button class="text-brand-500 hover:text-brand-600 text-sm font-semibold flex items-center gap-1.5">

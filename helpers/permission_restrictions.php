@@ -120,3 +120,46 @@ function getAllocatedClientIds(PDO $pdo, $userId) {
         return [];
     }
 }
+
+/**
+ * IDs dos usuários internos (role='admin', ativos) que devem receber
+ * notificações financeiras (pagamento recebido, nova assinatura, etc.) — ou
+ * seja, TODOS exceto quem tem 'clientes_ocultar_valores' marcado no Tipo de
+ * Usuário. Diferente de getUserRestrictions()/userMustHideClientValues(),
+ * não depende de sessão (usada em webhook_asaas.php, que roda sem usuário
+ * logado — o Asaas chama direto), por isso recebe $pdo e olha o
+ * permissions_json de cada usuário individualmente.
+ */
+function getFinancialNotificationRecipients(PDO $pdo) {
+    try {
+        $stmt = $pdo->query("
+            SELECT u.id, u.user_type_id, t.slug, t.permissions_json
+            FROM users u
+            LEFT JOIN user_types t ON t.id = u.user_type_id
+            WHERE u.role = 'admin' AND u.status = 'active'
+        ");
+        $ids = [];
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $isFullAdmin = empty($row['user_type_id']) || ($row['slug'] ?? '') === 'admin';
+            if ($isFullAdmin) {
+                $ids[] = (int) $row['id'];
+                continue;
+            }
+            $perms = !empty($row['permissions_json']) ? json_decode($row['permissions_json'], true) : [];
+            if (!is_array($perms) || !in_array('clientes_ocultar_valores', $perms, true)) {
+                $ids[] = (int) $row['id'];
+            }
+        }
+        return $ids;
+    } catch (Throwable $e) {
+        // Falha ao checar restrição: mantém o comportamento de antes desta
+        // feature existir (notifica todo mundo com role=admin) em vez de
+        // silenciosamente não notificar ninguém.
+        try {
+            $stmt = $pdo->query("SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
+            return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        } catch (Throwable $e2) {
+            return [];
+        }
+    }
+}
