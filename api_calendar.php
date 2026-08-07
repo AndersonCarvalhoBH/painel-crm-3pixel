@@ -10,6 +10,8 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 require_once __DIR__ . '/classes/GoogleMeetService.php';
 require_once __DIR__ . '/helpers/notification_helper.php';
 require_once __DIR__ . '/classes/EmailQueueService.php';
@@ -410,9 +412,14 @@ function listAllMeetings() {
     
     $params = [];
 
-    // If not superadmin, only show own meetings (optional security, let's keep it open for now or filter by user_id if needed)
-    // $sql .= " AND sm.user_id = ?";
-    // $params[] = $_SESSION['user_id'];
+    // "Reuniões" é agenda pessoal — cada usuário só vê as próprias reuniões.
+    // Administrador total (sem Tipo de Usuário restrito) continua vendo tudo,
+    // como sempre foi.
+    $restrictions = getUserRestrictions();
+    if (!$restrictions['full_admin']) {
+        $sql .= " AND sm.user_id = ?";
+        $params[] = $_SESSION['user_id'];
+    }
 
     if ($status) {
         $sql .= " AND sm.status = ?";
@@ -440,7 +447,12 @@ function listAllMeetings() {
         'canceled' => 0
     ];
 
-    $stmtStats = $pdo->query("SELECT status, COUNT(*) as count FROM scheduled_meetings GROUP BY status");
+    if ($restrictions['full_admin']) {
+        $stmtStats = $pdo->query("SELECT status, COUNT(*) as count FROM scheduled_meetings GROUP BY status");
+    } else {
+        $stmtStats = $pdo->prepare("SELECT status, COUNT(*) as count FROM scheduled_meetings WHERE user_id = ? GROUP BY status");
+        $stmtStats->execute([$_SESSION['user_id']]);
+    }
     while ($row = $stmtStats->fetch(PDO::FETCH_ASSOC)) {
         if ($row['status'] == 'scheduled') $stats['upcoming'] = (int)$row['count'];
         if ($row['status'] == 'completed') $stats['completed'] = (int)$row['count'];

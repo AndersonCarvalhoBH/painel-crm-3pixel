@@ -433,14 +433,17 @@ include __DIR__ . '/partials/admin_layout_start.php';
                         <div class="md:col-span-2 border-t border-gray-200 pt-4 mt-2">
                             <h3 class="text-sm font-semibold text-gray-900 mb-3">Membros</h3>
                             <input type="text" id="projectMembersSearch" class="w-full mb-2 px-3 py-2 border border-gray-300 rounded-lg" placeholder="Buscar usuario...">
-                            <select id="projectMembers" multiple class="w-full h-40 px-3 py-2 border border-gray-300 rounded-lg">
+                            <!-- Lista de checkboxes em vez de <select multiple> — o select nativo exige
+                                 Ctrl+clique pra marcar mais de um item, o que não é óbvio pra quem usa. -->
+                            <div id="projectMembers" class="w-full h-40 overflow-y-auto px-2 py-2 border border-gray-300 rounded-lg space-y-0.5">
                                 <?php foreach ($internalUsers as $user): ?>
-                                    <option value="<?= (int)$user['id'] ?>" <?= in_array((int)$user['id'], $memberIds, true) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars(($user['name'] ?? 'Usuario') . ' (' . ($user['email'] ?? '-') . ')') ?>
-                                    </option>
+                                    <label class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 cursor-pointer text-sm" data-member-row>
+                                        <input type="checkbox" class="project-member-checkbox rounded border-gray-300" value="<?= (int)$user['id'] ?>" <?= in_array((int)$user['id'], $memberIds, true) ? 'checked' : '' ?>>
+                                        <span><?= htmlspecialchars(($user['name'] ?? 'Usuario') . ' (' . ($user['email'] ?? '-') . ')') ?></span>
+                                    </label>
                                 <?php endforeach; ?>
-                            </select>
-                            <p class="text-xs text-gray-500 mt-1">Somente usuarios internos (nao clientes).</p>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-1">Somente usuarios internos (nao clientes). Marque quantos precisar.</p>
                         </div>
 
                         <div class="md:col-span-2 flex items-center justify-end">
@@ -1340,12 +1343,9 @@ include __DIR__ . '/partials/admin_layout_start.php';
         const members = Array.isArray(projectCache.members)
             ? projectCache.members.map((m) => String(m.user_id || m.id)).filter(Boolean)
             : [];
-        const memberSelect = document.getElementById('projectMembers');
-        if (memberSelect) {
-            Array.from(memberSelect.options).forEach((opt) => {
-                opt.selected = members.includes(opt.value);
-            });
-        }
+        document.querySelectorAll('#projectMembers .project-member-checkbox').forEach((cb) => {
+            cb.checked = members.includes(cb.value);
+        });
 
         await loadWhmPackages();
         if (projectCache.whm_plan) {
@@ -1675,8 +1675,8 @@ include __DIR__ . '/partials/admin_layout_start.php';
 
     async function saveProjectOverview(event) {
         event.preventDefault();
-        const members = Array.from(document.getElementById('projectMembers')?.selectedOptions || [])
-            .map((opt) => Number(opt.value))
+        const members = Array.from(document.querySelectorAll('#projectMembers .project-member-checkbox:checked'))
+            .map((cb) => Number(cb.value))
             .filter(Boolean);
         const payload = {
             id: projectId,
@@ -2058,13 +2058,13 @@ include __DIR__ . '/partials/admin_layout_start.php';
 
     function initMembersSearch() {
         const search = document.getElementById('projectMembersSearch');
-        const select = document.getElementById('projectMembers');
-        if (!search || !select) return;
+        const list = document.getElementById('projectMembers');
+        if (!search || !list) return;
         search.addEventListener('input', () => {
             const term = search.value.trim().toLowerCase();
-            Array.from(select.options).forEach((opt) => {
-                const text = (opt.textContent || '').toLowerCase();
-                opt.hidden = term ? !text.includes(term) : false;
+            Array.from(list.querySelectorAll('[data-member-row]')).forEach((row) => {
+                const text = (row.textContent || '').toLowerCase();
+                row.hidden = term ? !text.includes(term) : false;
             });
         });
     }

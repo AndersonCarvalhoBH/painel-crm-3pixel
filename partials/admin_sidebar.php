@@ -29,6 +29,26 @@ if (!function_exists('canShowMenu')) {
         return true;
     }
 }
+// Esconde Briefing Templates / Documentos pra quem tem a restrição marcada
+// (ver helpers/permission_restrictions.php). O sidebar é incluído por telas
+// que nem sempre já carregaram esse helper, então garante aqui também.
+if (!function_exists('sidebarHideBriefingDocumentos')) {
+    function sidebarHideBriefingDocumentos() {
+        try {
+            if (!function_exists('getUserAccess')) {
+                $permFile = __DIR__ . '/../config/permissions.php';
+                if (file_exists($permFile)) require_once $permFile;
+            }
+            if (!function_exists('userMustHideBriefingDocumentos')) {
+                $helperFile = __DIR__ . '/../helpers/permission_restrictions.php';
+                if (file_exists($helperFile)) require_once $helperFile;
+            }
+            return function_exists('userMustHideBriefingDocumentos') ? userMustHideBriefingDocumentos() : false;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+}
 ?>
 
 <!-- CSS Específico do Sidebar -->
@@ -198,8 +218,10 @@ if (!function_exists('canShowMenu')) {
             <div class="menu-group-children pl-10 mt-1 space-y-1">
                 <a href="todos_clientes" class="block px-3 py-2 rounded-lg text-sm transition <?= $activeMenu === 'clientes' ? 'text-blue-600 font-medium bg-blue-50' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50' ?>">Todos os Clientes</a>
                 <a href="projetos" class="block px-3 py-2 rounded-lg text-sm transition <?= $activeMenu === 'projetos' ? 'text-blue-600 font-medium bg-blue-50' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50' ?>">Projetos</a>
+                <?php if (!sidebarHideBriefingDocumentos()): ?>
                 <a href="briefing_templates" class="block px-3 py-2 rounded-lg text-sm transition <?= $activeMenu === 'briefing-templates' ? 'text-blue-600 font-medium bg-blue-50' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50' ?>">Briefing Templates</a>
                 <a href="document_templates" class="block px-3 py-2 rounded-lg text-sm transition <?= $activeMenu === 'documents' ? 'text-blue-600 font-medium bg-blue-50' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50' ?>">Documentos</a>
+                <?php endif; ?>
             </div>
         </div>
         <?php endif; ?>

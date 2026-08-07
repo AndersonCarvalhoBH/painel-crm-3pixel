@@ -2,10 +2,15 @@
 // document_templates.php
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 session_start();
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
     header('Location: login.php');
+    exit;
+}
+if (userMustHideBriefingDocumentos()) {
+    header('Location: admin.php?section=clientes');
     exit;
 }
 

@@ -18,6 +18,8 @@ if (isset($_SESSION['user_id'])) {
 }
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 require_once __DIR__ . '/helpers/notification_helper.php'; // Notification Support
 require_once __DIR__ . '/helpers/automation_helper.php';
 
@@ -40,7 +42,13 @@ $action = $_GET['action'] ?? '';
 
 try {
     $pdo = Database::getInstance()->getConnection();
-    
+
+    // Restrição "ver só chamados dos projetos alocados" (ver
+    // helpers/permission_restrictions.php) — lida via `global` dentro das
+    // funções abaixo. Só se aplica a usuários internos (role != 'client').
+    $chamadosScoped = $userRole !== 'client' && userMustScopeChamadosToAllocated();
+    $chamadosAllocatedProjectIds = $chamadosScoped ? getAllocatedProjectIds($pdo, $userId) : [];
+
     switch ($action) {
         // --- LEITURA ---
         case 'list':
@@ -106,9 +114,11 @@ try {
 // =================================================================================
 
 function listTickets($pdo, $userId, $userRole) {
+    global $chamadosScoped, $chamadosAllocatedProjectIds;
+
     $params = [];
     $where = ["1=1"];
-    
+
     // Filters
     if ($userRole === 'client') {
         $where[] = "c.user_id = ?";
@@ -119,7 +129,18 @@ function listTickets($pdo, $userId, $userRole) {
             $params[] = $_GET['client_id'];
         }
     }
-    
+
+    // Restrição "só chamados dos projetos alocados" (ver
+    // helpers/permission_restrictions.php).
+    if ($chamadosScoped) {
+        if (empty($chamadosAllocatedProjectIds)) {
+            echo json_encode(['success' => true, 'tickets' => []]);
+            return;
+        }
+        $where[] = "t.project_id IN (" . implode(',', array_fill(0, count($chamadosAllocatedProjectIds), '?')) . ")";
+        $params = array_merge($params, $chamadosAllocatedProjectIds);
+    }
+
     if (!empty($_GET['project_id'])) {
         $where[] = "t.project_id = ?";
         $params[] = $_GET['project_id'];
@@ -172,8 +193,10 @@ function listTickets($pdo, $userId, $userRole) {
 }
 
 function getTicket($pdo, $userId, $userRole) {
+    global $chamadosScoped, $chamadosAllocatedProjectIds;
+
     $id = $_GET['id'] ?? 0;
-    
+
     // 1. Get Ticket
     $stmt = $pdo->prepare("
         SELECT t.*, c.name as client_name, c.email as client_email, 
@@ -204,8 +227,12 @@ function getTicket($pdo, $userId, $userRole) {
             echo json_encode(['success' => false, 'message' => 'Acesso negado']);
             return;
         }
+    } elseif ($chamadosScoped && !in_array((int) ($ticket['project_id'] ?? 0), $chamadosAllocatedProjectIds, true)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+        return;
     }
-    
+
     // 3. Get Replies
     // Admin sees all (internal + public). Client sees only public (is_internal = 0).
     $replySql = "
@@ -308,15 +335,28 @@ function createTicket($pdo, $userId, $userRole) {
 }
 
 function replyTicket($pdo, $userId, $userRole) {
-    $ticketId = $_POST['ticket_id'] ?? 0;
+    global $chamadosScoped, $chamadosAllocatedProjectIds;
+
+    $ticketId = (int) ($_POST['ticket_id'] ?? 0);
     $message = trim($_POST['message'] ?? '');
     $isInternal = isset($_POST['is_internal']) && $_POST['is_internal'] === 'true' && $userRole !== 'client';
-    
+
     if (!$ticketId || empty($message)) {
         echo json_encode(['success' => false, 'message' => 'Dados inválidos']);
         return;
     }
-    
+
+    if ($chamadosScoped) {
+        $stmtProj = $pdo->prepare("SELECT project_id FROM support_tickets WHERE id = ?");
+        $stmtProj->execute([$ticketId]);
+        $projId = (int) $stmtProj->fetchColumn();
+        if (!in_array($projId, $chamadosAllocatedProjectIds, true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+            return;
+        }
+    }
+
     // Insert Reply
     $stmt = $pdo->prepare("INSERT INTO ticket_replies (ticket_id, user_id, message, is_internal, created_at) VALUES (?, ?, ?, ?, NOW())");
     $stmt->execute([$ticketId, $userId, $message, $isInternal ? 1 : 0]);
@@ -355,7 +395,9 @@ function replyTicket($pdo, $userId, $userRole) {
     
     // Notifications Logic
     try {
-        $ticket = $pdo->query("SELECT client_id, assigned_to FROM support_tickets WHERE id = $ticketId")->fetch();
+        $stmtNotif = $pdo->prepare("SELECT client_id, assigned_to FROM support_tickets WHERE id = ?");
+        $stmtNotif->execute([$ticketId]);
+        $ticket = $stmtNotif->fetch(PDO::FETCH_ASSOC);
         if ($userRole === 'client') {
             // Notify Assigned Staff or Admins
             $target = $ticket['assigned_to'];
@@ -369,7 +411,9 @@ function replyTicket($pdo, $userId, $userRole) {
         } else {
             // Notify Client (if not internal note)
             if (!$isInternal) {
-                $clientUser = $pdo->query("SELECT user_id FROM clients WHERE id = {$ticket['client_id']}")->fetchColumn();
+                $stmtCu = $pdo->prepare("SELECT user_id FROM clients WHERE id = ?");
+                $stmtCu->execute([$ticket['client_id']]);
+                $clientUser = $stmtCu->fetchColumn();
                 if ($clientUser) {
                     sendNotification($clientUser, 'Atualização no Chamado', "Nova resposta no ticket #$ticketId", 'success');
                 }
@@ -400,8 +444,21 @@ function replyTicket($pdo, $userId, $userRole) {
 
 function updateTicketField($pdo, $userId, $userRole, $action) {
     if ($userRole !== 'admin') { http_response_code(403); exit; }
-    
-    $ticketId = $_POST['ticket_id'] ?? 0;
+    global $chamadosScoped, $chamadosAllocatedProjectIds;
+
+    $ticketId = (int) ($_POST['ticket_id'] ?? 0);
+
+    if ($chamadosScoped) {
+        $stmtProj = $pdo->prepare("SELECT project_id FROM support_tickets WHERE id = ?");
+        $stmtProj->execute([$ticketId]);
+        $projId = (int) $stmtProj->fetchColumn();
+        if (!in_array($projId, $chamadosAllocatedProjectIds, true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+            return;
+        }
+    }
+
     $field = '';
     $value = '';
     $readableField = ''; // For chat log
@@ -471,16 +528,23 @@ function updateTicketField($pdo, $userId, $userRole, $action) {
 
 function convertToTask($pdo, $userId, $userRole) {
     if ($userRole !== 'admin') { http_response_code(403); exit; }
-    
-    $ticketId = $_POST['ticket_id'] ?? 0;
-    
+    global $chamadosScoped, $chamadosAllocatedProjectIds;
+
+    $ticketId = (int) ($_POST['ticket_id'] ?? 0);
+
     // Get Ticket Data
     $stmt = $pdo->prepare("SELECT * FROM support_tickets WHERE id = ?");
     $stmt->execute([$ticketId]);
     $ticket = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if (!$ticket) { echo json_encode(['success'=>false]); return; }
-    
+
+    if ($chamadosScoped && !in_array((int) ($ticket['project_id'] ?? 0), $chamadosAllocatedProjectIds, true)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+        return;
+    }
+
     // Find Project (if any)
     $projectId = $ticket['project_id'];
     if (!$projectId && $ticket['client_id']) {
@@ -510,14 +574,26 @@ function convertToTask($pdo, $userId, $userRole) {
 
 function deleteTicket($pdo, $userId, $userRole) {
     if ($userRole !== 'admin') { http_response_code(403); exit; }
-    
-    $ticketId = $_POST['ticket_id'] ?? $_GET['id'] ?? 0;
-    
+    global $chamadosScoped, $chamadosAllocatedProjectIds;
+
+    $ticketId = (int) ($_POST['ticket_id'] ?? $_GET['id'] ?? 0);
+
     if (!$ticketId) {
         echo json_encode(['success' => false, 'message' => 'ID inválido']);
         return;
     }
-    
+
+    if ($chamadosScoped) {
+        $stmtProj = $pdo->prepare("SELECT project_id FROM support_tickets WHERE id = ?");
+        $stmtProj->execute([$ticketId]);
+        $projId = (int) $stmtProj->fetchColumn();
+        if (!in_array($projId, $chamadosAllocatedProjectIds, true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+            return;
+        }
+    }
+
     try {
         $pdo->beginTransaction();
         
@@ -548,10 +624,12 @@ function deleteTicket($pdo, $userId, $userRole) {
 }
 
 function getStats($pdo, $userId, $userRole) {
+    global $chamadosScoped, $chamadosAllocatedProjectIds;
+
     // Basic stats logic
     $where = "1=1";
     $params = [];
-    
+
     if ($userRole === 'client') {
         $stmt = $pdo->prepare("SELECT id FROM clients WHERE user_id = ?");
         $stmt->execute([$userId]);
@@ -560,8 +638,18 @@ function getStats($pdo, $userId, $userRole) {
             $where .= " AND client_id = ?";
             $params[] = $clientId;
         }
+    } elseif ($chamadosScoped) {
+        if (empty($chamadosAllocatedProjectIds)) {
+            echo json_encode(['success' => true, 'stats' => [
+                'total' => 0, 'open' => 0, 'in_progress' => 0, 'waiting_client' => 0,
+                'resolved' => 0, 'closed' => 0, 'overdue' => 0, 'solved_month' => 0
+            ]]);
+            return;
+        }
+        $where .= " AND project_id IN (" . implode(',', array_fill(0, count($chamadosAllocatedProjectIds), '?')) . ")";
+        $params = array_merge($params, $chamadosAllocatedProjectIds);
     }
-    
+
     // 1. Status Counts
     $sql = "SELECT status, COUNT(*) as count FROM support_tickets WHERE $where GROUP BY status";
     $stmt = $pdo->prepare($sql);

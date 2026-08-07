@@ -231,7 +231,10 @@ const userPermissionsList = [
     // acima; ao contrario dos demais, aqui MARCAR deixa o acesso mais restrito,
     // nao mais liberado).
     { key: 'clientes_ocultar_valores', label: '⚠ Ocultar valores financeiros (dentro de Clientes)' },
-    { key: 'clientes_apenas_alocados', label: '⚠ Ver so clientes/projetos alocados (dentro de Clientes)' }
+    { key: 'clientes_apenas_alocados', label: '⚠ Ver so clientes/projetos alocados (dentro de Clientes)' },
+    { key: 'clientes_ocultar_briefing_documentos', label: '⚠ Ocultar Briefing Templates e Documentos (dentro de Clientes)' },
+    // Restricao dentro do modulo Chamados (so faz sentido com 'Chamados' marcado acima).
+    { key: 'chamados_apenas_alocados', label: '⚠ Ver so chamados dos projetos alocados (dentro de Chamados)' }
 ];
 
 function showUserTab(tab) {

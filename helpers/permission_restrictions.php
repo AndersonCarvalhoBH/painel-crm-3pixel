@@ -65,6 +65,30 @@ function userMustScopeToAllocatedProjects() {
 }
 
 /**
+ * true = este usuário não deve ver "Briefing Templates" nem "Documentos"
+ * dentro do menu Clientes. Administrador total nunca é afetado.
+ */
+function userMustHideBriefingDocumentos() {
+    $access = getUserRestrictions();
+    if ($access['full_admin']) {
+        return false;
+    }
+    return in_array('clientes_ocultar_briefing_documentos', $access['permissions'], true);
+}
+
+/**
+ * true = este usuário só deve ver chamados dos projetos em que está alocado
+ * (tabela project_members), não a base inteira. Administrador total nunca é afetado.
+ */
+function userMustScopeChamadosToAllocated() {
+    $access = getUserRestrictions();
+    if ($access['full_admin']) {
+        return false;
+    }
+    return in_array('chamados_apenas_alocados', $access['permissions'], true);
+}
+
+/**
  * IDs dos projetos em que o usuário logado está alocado (project_members).
  * Usar só quando userMustScopeToAllocatedProjects() for true.
  */
