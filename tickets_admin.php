@@ -8,6 +8,14 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
 }
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
+
+// Faltava esta checagem: o menu escondia "Chamados" pra quem não tinha a
+// permissão, mas a página em si era acessível direto pela URL.
+if (!userHasPermission('chamados')) {
+    header('Location: admin.php');
+    exit;
+}
 
 $pageTitle = 'Gestão de Tickets';
 $activeMenu = 'tickets';

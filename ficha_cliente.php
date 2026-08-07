@@ -25,6 +25,14 @@ if ($_SESSION['role'] !== 'admin') {
 // Carregar configurações ANTES de usar
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/config.php';
+require_once __DIR__ . '/config/permissions.php';
+
+// Faltava esta checagem: qualquer admin (independente do Tipo de Usuário) conseguia
+// abrir a ficha de qualquer cliente, mesmo sem a permissão de módulo 'clientes'.
+if (!userHasPermission('clientes')) {
+    header('Location: admin.php');
+    exit;
+}
 
 function tempoComoCliente($createdAt) {
     if (empty($createdAt)) return null;

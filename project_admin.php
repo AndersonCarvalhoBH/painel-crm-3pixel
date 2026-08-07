@@ -8,7 +8,15 @@ if (!isset($_SESSION['user_id']) || (($_SESSION['role'] ?? '') !== 'admin')) {
 }
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
 require_once __DIR__ . '/config/whm.php';
+
+// Faltava esta checagem: qualquer admin conseguia abrir qualquer projeto de
+// qualquer cliente, mesmo sem a permissão de módulo 'clientes'.
+if (!userHasPermission('clientes')) {
+    header('Location: admin.php');
+    exit;
+}
 
 function tableExists(PDO $pdo, $table) {
     if (!preg_match('/^[a-zA-Z0-9_]+$/', $table)) {

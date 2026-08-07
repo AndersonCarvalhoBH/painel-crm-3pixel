@@ -284,15 +284,19 @@ if (!function_exists('canShowMenu')) {
         <?php endif; ?>
 
         <!-- Chamados e Relatórios -->
+        <?php if (canShowMenu('chamados')): ?>
         <a href="tickets_admin" class="menu-item flex items-center px-3 py-2.5 rounded-lg group transition-all duration-200 <?= menuClass('tickets', $activeMenu) ?>" title="Chamados">
             <i class="fas fa-headset fa-fw text-lg w-6 <?= $activeMenu === 'tickets' ? 'text-white' : 'text-gray-400 group-hover:text-blue-600' ?>"></i>
             <span class="ml-3 font-medium sidebar-text">Chamados</span>
         </a>
+        <?php endif; ?>
 
+        <?php if (canShowMenu('relatorios')): ?>
         <a href="relatorios" class="menu-item flex items-center px-3 py-2.5 rounded-lg group transition-all duration-200 <?= menuClass('relatorios', $activeMenu) ?>" title="Relatórios">
             <i class="fas fa-file-invoice-dollar fa-fw text-lg w-6 <?= $activeMenu === 'relatorios' ? 'text-white' : 'text-gray-400 group-hover:text-blue-600' ?>"></i>
             <span class="ml-3 font-medium sidebar-text">Relatórios</span>
         </a>
+        <?php endif; ?>
 
         <!-- Configurações (Sempre por último) -->
         <div class="mt-auto"></div>

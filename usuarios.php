@@ -17,190 +17,195 @@ include __DIR__ . '/partials/admin_layout_start.php';
 ?>
 
 <div id="section-usuarios" class="section-content">
-    <header class="bg-white border-b border-gray-200 px-8 py-4">
-        <div class="flex items-center justify-between">
+    <header class="bg-white border-b border-slate-100 px-8 py-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-                <h1 class="text-2xl font-bold text-gray-900">Usuarios</h1>
-                <p class="text-sm text-gray-500 mt-1">Gerencie equipe, perfis e permissoes</p>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight font-outfit">Usuários</h1>
+                <p class="text-sm text-slate-500 mt-1">Gerencie a equipe, perfis de acesso e permissões do sistema</p>
             </div>
-            <div class="flex items-center gap-2">
-                <button onclick="openUserModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium">
-                    <i class="fas fa-user-plus mr-2"></i>Novo Usuario
+            <div class="flex items-center gap-3">
+                <button onclick="openUserModal()" class="px-5 py-2.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm transition-all duration-200 text-sm font-semibold flex items-center gap-2">
+                    <i class="fas fa-user-plus text-xs"></i>Novo Usuário
                 </button>
-                <button onclick="openUserTypeModal()" class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition text-sm font-medium">
-                    <i class="fas fa-layer-group mr-2"></i>Novo Tipo
+                <button onclick="openUserTypeModal()" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-all duration-200 text-sm font-semibold flex items-center gap-2">
+                    <i class="fas fa-layer-group text-xs"></i>Novo Tipo
                 </button>
             </div>
         </div>
     </header>
 
     <div class="p-8 space-y-6">
-        <div class="bg-white rounded-xl border border-gray-200 p-4">
+        <div class="bg-white rounded-2xl border border-slate-100 p-4 shadow-card">
             <div class="flex items-center gap-2">
-                <button class="user-tab px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white" data-tab="usuarios" onclick="showUserTab('usuarios')">Usuarios</button>
-                <button class="user-tab px-4 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700" data-tab="tipos" onclick="showUserTab('tipos')">Tipos de usuario</button>
+                <button class="user-tab px-5 py-2.5 rounded-xl text-sm font-semibold bg-brand-500 text-white shadow-sm transition-all" data-tab="usuarios" onclick="showUserTab('usuarios')">Usuários</button>
+                <button class="user-tab px-5 py-2.5 rounded-xl text-sm font-semibold bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all" data-tab="tipos" onclick="showUserTab('tipos')">Tipos de Usuário</button>
             </div>
         </div>
 
-        <div id="userTab-usuarios" class="bg-white rounded-xl border border-gray-200 p-6">
-            <div class="flex items-center justify-between mb-4">
+        <div id="userTab-usuarios" class="bg-white rounded-2xl border border-slate-100 p-6 shadow-card">
+            <div class="flex items-center justify-between mb-6">
                 <div>
-                    <h3 class="text-lg font-semibold text-gray-900">Equipe</h3>
-                    <p class="text-sm text-gray-500">Perfis internos com acesso ao painel</p>
+                    <h3 class="text-lg font-bold text-slate-900">Equipe</h3>
+                    <p class="text-sm text-slate-500">Perfis internos com acesso ao painel administrativo</p>
                 </div>
-                <button onclick="loadUsers()" class="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm">
-                    <i class="fas fa-sync-alt mr-2"></i>Atualizar
+                <button onclick="loadUsers()" class="px-4 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200/60 text-slate-700 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all">
+                    <i class="fas fa-sync-alt text-xs"></i>Atualizar
                 </button>
             </div>
             <div class="overflow-x-auto">
-                <table class="w-full">
+                <table class="w-full text-left border-collapse">
                     <thead>
-                        <tr class="border-b border-gray-200">
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Nome</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Email</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Tipo</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Status</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Atualizado</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Acoes</th>
+                        <tr class="border-b border-slate-100 bg-slate-50/50">
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Nome</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">E-mail</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Tipo</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Atualizado</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Ações</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200" id="usersTableBody">
+                    <tbody class="divide-y divide-slate-100" id="usersTableBody">
                         <tr>
-                            <td colspan="7" class="py-6 text-center text-gray-500">Carregando...</td>
+                            <td colspan="6" class="py-8 text-center text-slate-400">
+                                <i class="fas fa-spinner fa-spin text-lg mb-2 text-brand-500"></i>
+                                <p class="text-sm">Carregando usuários...</p>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
 
-        <div id="userTab-tipos" class="bg-white rounded-xl border border-gray-200 p-6 hidden">
-            <div class="flex items-center justify-between mb-4">
+        <div id="userTab-tipos" class="bg-white rounded-2xl border border-slate-100 p-6 shadow-card hidden">
+            <div class="flex items-center justify-between mb-6">
                 <div>
-                    <h3 class="text-lg font-semibold text-gray-900">Tipos de usuario</h3>
-                    <p class="text-sm text-gray-500">Perfis com permissoes pre-definidas</p>
+                    <h3 class="text-lg font-bold text-slate-900">Tipos de Usuário</h3>
+                    <p class="text-sm text-slate-500">Perfis de acesso com permissões pré-definidas</p>
                 </div>
-                <button onclick="loadUserTypes()" class="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm">
-                    <i class="fas fa-sync-alt mr-2"></i>Atualizar
+                <button onclick="loadUserTypes()" class="px-4 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200/60 text-slate-700 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all">
+                    <i class="fas fa-sync-alt text-xs"></i>Atualizar
                 </button>
             </div>
             <div class="overflow-x-auto">
-                <table class="w-full">
+                <table class="w-full text-left border-collapse">
                     <thead>
-                        <tr class="border-b border-gray-200">
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Nome</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Slug</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Ativo</th>
-                            <th class="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase">Acoes</th>
+                        <tr class="border-b border-slate-100 bg-slate-50/50">
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Nome</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Slug</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Ativo</th>
+                            <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Ações</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200" id="userTypesTableBody">
+                    <tbody class="divide-y divide-slate-100" id="userTypesTableBody">
                         <tr>
-                            <td colspan="4" class="py-6 text-center text-gray-500">Carregando...</td>
+                            <td colspan="4" class="py-8 text-center text-slate-400">
+                                <i class="fas fa-spinner fa-spin text-lg mb-2 text-brand-500"></i>
+                                <p class="text-sm">Carregando tipos...</p>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
-    </div>
-
-    <div id="userModal" class="fixed inset-0 bg-black bg-opacity-40 hidden items-start justify-center z-50 overflow-y-auto">
-        <div class="bg-white w-full max-w-2xl mx-4 my-8 rounded-xl shadow-2xl">
-            <div class="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-                <h2 class="text-xl font-bold text-gray-900">Usuario</h2>
-                <button onclick="closeUserModal()" class="text-gray-400 hover:text-gray-600">
-                    <i class="fas fa-times text-xl"></i>
+     <div id="userModal" class="fixed inset-0 bg-slate-900/60 hidden items-start justify-center z-50 overflow-y-auto backdrop-blur-sm">
+        <div class="bg-white w-full max-w-2xl mx-4 my-8 rounded-2xl shadow-floating border border-slate-100 overflow-hidden">
+            <div class="border-b border-slate-100 px-6 py-5 flex items-center justify-between bg-slate-50">
+                <h2 class="text-lg font-bold text-slate-900 font-outfit">Usuário</h2>
+                <button onclick="closeUserModal()" class="text-slate-400 hover:text-slate-600 transition-all">
+                    <i class="fas fa-times text-lg"></i>
                 </button>
             </div>
             <div class="p-6 space-y-4">
                 <input type="hidden" id="userId">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Nome</label>
-                        <input type="text" id="userName" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Nome</label>
+                        <input type="text" id="userName" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Email</label>
-                        <input type="email" id="userEmail" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">E-mail</label>
+                        <input type="email" id="userEmail" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Tipo</label>
-                        <select id="userType" class="w-full px-4 py-2 border border-gray-300 rounded-lg"></select>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Tipo</label>
+                        <select id="userType" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800 bg-white"></select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                        <select id="userStatus" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Status</label>
+                        <select id="userStatus" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800 bg-white">
                             <option value="active">Ativo</option>
                             <option value="inactive">Inativo</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Telefone</label>
-                        <input type="text" id="userPhone" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="(00) 0000-0000">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Telefone</label>
+                        <input type="text" id="userPhone" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800" placeholder="(00) 0000-0000">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">WhatsApp</label>
-                        <input type="text" id="userWhatsapp" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="5500999999999">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">WhatsApp</label>
+                        <input type="text" id="userWhatsapp" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800" placeholder="5500999999999">
                     </div>
                     <div class="md:col-span-2" id="userPasswordWrapper">
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Senha (opcional)</label>
-                        <input type="text" id="userPassword" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="Gerada automaticamente se vazio">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Senha (opcional)</label>
+                        <input type="text" id="userPassword" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800" placeholder="Gerada automaticamente se vazio">
                     </div>
-
+ 
                     <div class="md:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Avatar</label>
-                        <input type="file" id="userAvatar" accept="image/*" class="w-full px-4 py-2 border border-gray-300 rounded-lg" onchange="previewUserAvatar(this)">
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Avatar</label>
+                        <input type="file" id="userAvatar" accept="image/*" class="w-full px-4 py-2 border border-slate-200 rounded-xl text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-brand-50 file:text-brand-750 hover:file:bg-brand-100 transition-all cursor-pointer" onchange="previewUserAvatar(this)">
                         <div class="flex items-center gap-3 mt-3">
-                            <img id="userAvatarPreview" src="" alt="Avatar" class="w-14 h-14 rounded-full object-cover hidden">
-                            <span class="text-xs text-gray-500">JPG, PNG ou WEBP ate 2MB</span>
+                            <img id="userAvatarPreview" src="" alt="Avatar" class="w-14 h-14 rounded-2xl object-cover hidden shadow-sm border border-slate-100">
+                            <span class="text-xs text-slate-400 font-medium">JPG, PNG ou WEBP até 2MB</span>
                         </div>
                     </div>
                     <div class="md:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Assinatura (HTML)</label>
-                        <textarea id="userSignature" rows="4" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="<strong>Equipe 3 Pixel</strong><br>suporte@..."></textarea>
-                        <p class="text-xs text-gray-500 mt-2">Usada em respostas e emails internos quando configurado.</p>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Assinatura (HTML)</label>
+                        <textarea id="userSignature" rows="4" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800" placeholder="<strong>Equipe 3 Pixel</strong><br>suporte@..."></textarea>
+                        <p class="text-xs text-slate-400 mt-2 font-medium">Usada em respostas e e-mails internos quando configurado.</p>
                     </div>
-
                 </div>
             </div>
-            <div class="border-t border-gray-200 px-6 py-4 flex items-center justify-end gap-2">
-                <button onclick="saveUser()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">Salvar</button>
+            <div class="border-t border-slate-100 px-6 py-4 flex items-center justify-end gap-2 bg-slate-50">
+                <button onclick="closeUserModal()" class="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl transition-all text-sm font-semibold">Cancelar</button>
+                <button onclick="saveUser()" class="px-5 py-2.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm transition-all text-sm font-semibold">Salvar Usuário</button>
             </div>
         </div>
     </div>
 
-    <div id="userTypeModal" class="fixed inset-0 bg-black bg-opacity-40 hidden items-start justify-center z-50 overflow-y-auto">
-        <div class="bg-white w-full max-w-2xl mx-4 my-8 rounded-xl shadow-2xl">
-            <div class="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-                <h2 class="text-xl font-bold text-gray-900">Tipo de usuario</h2>
-                <button onclick="closeUserTypeModal()" class="text-gray-400 hover:text-gray-600">
-                    <i class="fas fa-times text-xl"></i>
+    <div id="userTypeModal" class="fixed inset-0 bg-slate-900/60 hidden items-start justify-center z-50 overflow-y-auto backdrop-blur-sm">
+        <div class="bg-white w-full max-w-2xl mx-4 my-8 rounded-2xl shadow-floating border border-slate-100 overflow-hidden">
+            <div class="border-b border-slate-100 px-6 py-5 flex items-center justify-between bg-slate-50">
+                <h2 class="text-lg font-bold text-slate-900 font-outfit">Tipo de Usuário</h2>
+                <button onclick="closeUserTypeModal()" class="text-slate-400 hover:text-slate-600 transition-all">
+                    <i class="fas fa-times text-lg"></i>
                 </button>
             </div>
             <div class="p-6 space-y-4">
                 <input type="hidden" id="userTypeId">
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Nome</label>
-                    <input type="text" id="userTypeName" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Nome</label>
+                    <input type="text" id="userTypeName" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Slug</label>
-                    <input type="text" id="userTypeSlug" class="w-full px-4 py-2 border border-gray-300 rounded-lg" placeholder="ex: financeiro">
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Slug</label>
+                    <input type="text" id="userTypeSlug" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800" placeholder="ex: financeiro">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Descricao</label>
-                    <input type="text" id="userTypeDescription" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Descrição</label>
+                    <input type="text" id="userTypeDescription" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all text-sm text-slate-800">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Permissoes</label>
-                    <div id="userTypePermissions" class="grid grid-cols-2 gap-2 text-sm"></div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Permissões</label>
+                    <div id="userTypePermissions" class="grid grid-cols-2 gap-3 text-sm text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-100 max-h-60 overflow-y-auto"></div>
                 </div>
-                <div class="flex items-center gap-2">
-                    <input type="checkbox" id="userTypeActive" checked>
-                    <label for="userTypeActive" class="text-sm text-gray-700">Ativo</label>
+                <div class="flex items-center gap-2.5 mt-2">
+                    <input type="checkbox" id="userTypeActive" checked class="w-4 h-4 text-brand-500 border-slate-300 rounded focus:ring-brand-500/20">
+                    <label for="userTypeActive" class="text-sm font-semibold text-slate-700 select-none">Ativo</label>
                 </div>
             </div>
-            <div class="border-t border-gray-200 px-6 py-4 flex items-center justify-end gap-2">
-                <button onclick="saveUserType()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">Salvar</button>
+            <div class="border-t border-slate-100 px-6 py-4 flex items-center justify-end gap-2 bg-slate-50">
+                <button onclick="closeUserTypeModal()" class="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl transition-all text-sm font-semibold">Cancelar</button>
+                <button onclick="saveUserType()" class="px-5 py-2.5 bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm transition-all text-sm font-semibold">Salvar Tipo</button>
             </div>
         </div>
     </div>
@@ -219,6 +224,7 @@ const userPermissionsList = [
     { key: 'logs', label: 'Logs' },
     { key: 'emails', label: 'E-mails' },
     { key: 'chamados', label: 'Chamados' },
+    { key: 'relatorios', label: 'Relatorios' },
     { key: 'configuracoes', label: 'Configuracoes' },
     { key: 'usuarios', label: 'Usuarios' }
 ];
@@ -231,11 +237,9 @@ function showUserTab(tab) {
         if (panel) panel.classList.toggle('hidden', key !== tab);
         if (btn) {
             if (key === tab) {
-                btn.classList.remove('bg-gray-100', 'text-gray-700');
-                btn.classList.add('bg-blue-600', 'text-white');
+                btn.className = "user-tab px-5 py-2.5 rounded-xl text-sm font-semibold bg-brand-500 text-white shadow-sm transition-all";
             } else {
-                btn.classList.add('bg-gray-100', 'text-gray-700');
-                btn.classList.remove('bg-blue-600', 'text-white');
+                btn.className = "user-tab px-5 py-2.5 rounded-xl text-sm font-semibold bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all";
             }
         }
     });
@@ -246,7 +250,7 @@ function showUserTab(tab) {
 function loadUsers() {
     const body = document.getElementById('usersTableBody');
     if (body) {
-        body.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-gray-500"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando...</td></tr>';
+        body.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400"><i class="fas fa-spinner fa-spin mr-2 text-brand-500 text-lg"></i>Carregando...</td></tr>';
     }
     
     fetch('api_users.php?action=list')
@@ -266,63 +270,62 @@ function loadUsers() {
                 if (!body) return;
                 
                 if (!rows.length) {
-                    body.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-gray-500">Nenhum usuario cadastrado</td></tr>';
+                    body.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">Nenhum usuário cadastrado</td></tr>';
                     return;
                 }
                 
                 body.innerHTML = rows.map((user) => {
                     const statusLabel = user.status === 'active' ? 'Ativo' : 'Inativo';
-                    const roleLabel = user.role === 'client' ? 'Cliente' : 'Admin';
                     const roleBadge = user.role === 'client' 
-                        ? '<span class="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-medium ml-2">Cliente</span>'
-                        : '<span class="px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium ml-2">Admin</span>';
-                    const clientInfo = user.client_name ? `<div class="text-xs text-gray-500 mt-1">Cliente: ${user.client_name}</div>` : '';
+                        ? '<span class="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-full text-[10px] font-bold ml-2">Cliente</span>'
+                        : '<span class="px-2 py-0.5 bg-brand-50 text-brand-700 border border-brand-100 rounded-full text-[10px] font-bold ml-2">Admin</span>';
+                    const clientInfo = user.client_name ? `<div class="text-xs text-slate-400 mt-1 font-medium">Cliente: ${user.client_name}</div>` : '';
                     
                     return `
-                        <tr class="hover:bg-gray-50">
-                            <td class="py-3 px-4">
+                        <tr class="hover:bg-slate-50/50 transition-all">
+                            <td class="py-4 px-4">
                                 <div class="flex items-center">
-                                    <div class="w-8 h-8 ${user.role === 'client' ? 'bg-indigo-100' : 'bg-blue-100'} rounded-full flex items-center justify-center mr-3">
-                                        <i class="fas fa-user ${user.role === 'client' ? 'text-indigo-600' : 'text-blue-600'} text-sm"></i>
+                                    <div class="w-9 h-9 ${user.role === 'client' ? 'bg-indigo-50' : 'bg-brand-50'} rounded-xl flex items-center justify-center mr-3 border border-slate-100 shadow-sm shrink-0">
+                                        <i class="fas fa-user ${user.role === 'client' ? 'text-indigo-500' : 'text-brand-500'} text-sm"></i>
                                     </div>
                                     <div>
                                         <div class="flex items-center">
-                                            <span class="font-medium text-gray-900">${user.name || '-'}</span>
+                                            <span class="font-bold text-slate-800 text-sm">${user.name || '-'}</span>
                                             ${roleBadge}
                                         </div>
                                         ${clientInfo}
                                     </div>
                                 </div>
                             </td>
-                            <td class="py-3 px-4 text-gray-700">${user.email || '-'}</td>
-                            <td class="py-3 px-4">
-                                <span class="px-2 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-medium">
+                            <td class="py-4 px-4 text-slate-600 text-sm font-semibold">${user.email || '-'}</td>
+                            <td class="py-4 px-4">
+                                <span class="px-2.5 py-0.5 bg-purple-50 text-purple-700 border border-purple-100 rounded-full text-[10px] font-bold">
                                     ${user.type_name || 'Sem tipo'}
                                 </span>
                             </td>
-                            <td class="py-3 px-4">
-                                <span class="px-2 py-1 ${user.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'} rounded-full text-xs font-medium">
+                            <td class="py-4 px-4">
+                                <span class="px-2.5 py-0.5 ${user.status === 'active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-slate-100 text-slate-600 border border-slate-200'} rounded-full text-[10px] font-bold">
                                     ${statusLabel}
                                 </span>
                             </td>
-                            <td class="py-3 px-4 text-sm text-gray-500">${user.updated_at || '-'}</td>
-                            <td class="py-3 px-4">
-                                <div class="flex flex-wrap gap-2">
-                                    <button class="px-3 py-1.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-xs font-medium" onclick="editUser(${user.id})">
+                            <td class="py-4 px-4 text-xs font-semibold text-slate-400">${user.updated_at || '-'}</td>
+                            <td class="py-4 px-4 text-right">
+                                <div class="flex flex-wrap gap-1.5 justify-end">
+                                    <button class="px-3 py-1.5 bg-brand-50 text-brand-700 border border-brand-100 hover:bg-brand-100/60 rounded-xl text-xs font-bold transition-all" onclick="editUser(${user.id})">
                                         <i class="fas fa-edit mr-1"></i>Editar
                                     </button>
                                     ${user.role === 'client' ? `
-                                    <button class="px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 text-xs font-medium" onclick="editClientPermissions(${user.id})">
-                                        <i class="fas fa-shield-alt mr-1"></i>Permissoes
+                                    <button class="px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-100 hover:bg-indigo-100/60 rounded-xl text-xs font-bold transition-all" onclick="editClientPermissions(${user.id})">
+                                        <i class="fas fa-shield-alt mr-1"></i>Permissões
                                     </button>
                                     ` : ''}
-                                    <button class="px-3 py-1.5 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 text-xs font-medium" onclick="resetUserPassword(${user.id})">
+                                    <button class="px-3 py-1.5 bg-purple-50 text-purple-700 border border-purple-100 hover:bg-purple-100/60 rounded-xl text-xs font-bold transition-all" onclick="resetUserPassword(${user.id})">
                                         <i class="fas fa-key mr-1"></i>Resetar
                                     </button>
-                                    <button class="px-3 py-1.5 ${user.status === 'active' ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200' : 'bg-green-100 text-green-700 hover:bg-green-200'} rounded-lg text-xs font-medium" onclick="toggleUserStatus(${user.id}, '${user.status === 'active' ? 'inactive' : 'active'}')">
+                                    <button class="px-3 py-1.5 ${user.status === 'active' ? 'bg-amber-50 text-amber-700 border border-amber-100 hover:bg-amber-100/60' : 'bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100/60'} rounded-xl text-xs font-bold transition-all" onclick="toggleUserStatus(${user.id}, '${user.status === 'active' ? 'inactive' : 'active'}')">
                                         <i class="fas fa-${user.status === 'active' ? 'pause' : 'play'} mr-1"></i>${user.status === 'active' ? 'Desativar' : 'Ativar'}
                                     </button>
-                                    <button class="px-3 py-1.5 bg-red-100 text-red-700 rounded-lg hover:bg-red-200 text-xs font-medium" onclick="deleteUser(${user.id})">
+                                    <button class="px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-100 hover:bg-rose-100/60 rounded-xl text-xs font-bold transition-all" onclick="deleteUser(${user.id})">
                                         <i class="fas fa-trash mr-1"></i>Excluir
                                     </button>
                                 </div>
@@ -334,7 +337,7 @@ function loadUsers() {
             } catch (e) {
                 console.error('Erro ao parsear JSON:', e);
                 if (body) {
-                    body.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-red-500"><i class="fas fa-exclamation-triangle mr-2"></i>Erro JSON: ' + e.message + '</td></tr>';
+                    body.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-rose-500"><i class="fas fa-exclamation-triangle mr-2"></i>Erro: ' + e.message + '</td></tr>';
                 }
             }
         })
@@ -352,10 +355,26 @@ function loadUserTypes() {
             const body = document.getElementById('userTypesTableBody');
             const rows = data.types || [];
             if (!rows.length) {
-                body.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-gray-500">Nenhum tipo</td></tr>';
+                body.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-400">Nenhum tipo cadastrado</td></tr>';
                 return;
             }
-            body.innerHTML = rows.map((row) => `\n<tr>\n<td class="py-3 px-4">${row.name}</td>\n<td class="py-3 px-4">${row.slug}</td>\n<td class="py-3 px-4">${row.is_active == 1 ? 'Sim' : 'Nao'}</td>\n<td class="py-3 px-4 flex gap-2">\n<button class="px-3 py-1 bg-gray-100 rounded" onclick="editUserType(${row.id})">Editar</button>\n<button class="px-3 py-1 bg-gray-200 rounded" onclick="deleteUserType(${row.id})">Excluir</button>\n</td>\n</tr>`).join('');
+            body.innerHTML = rows.map((row) => `
+                <tr class="hover:bg-slate-50/50 transition-all">
+                    <td class="py-4 px-4 text-slate-800 text-sm font-bold">${row.name}</td>
+                    <td class="py-4 px-4 text-slate-500 text-sm font-semibold">${row.slug}</td>
+                    <td class="py-4 px-4">
+                        <span class="px-2.5 py-0.5 ${row.is_active == 1 ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-slate-100 text-slate-650 border border-slate-200'} rounded-full text-[10px] font-bold">
+                            ${row.is_active == 1 ? 'Ativo' : 'Inativo'}
+                        </span>
+                    </td>
+                    <td class="py-4 px-4 text-right">
+                        <div class="flex gap-1.5 justify-end">
+                            <button class="px-3 py-1.5 bg-brand-50 text-brand-700 border border-brand-100 hover:bg-brand-100/60 rounded-xl text-xs font-bold transition-all" onclick="editUserType(${row.id})">Editar</button>
+                            <button class="px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-100 hover:bg-rose-100/60 rounded-xl text-xs font-bold transition-all" onclick="deleteUserType(${row.id})">Excluir</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
         })
         .catch((err) => showNotification('Erro ao carregar tipos: ' + err.message, 'error'));
 }
@@ -457,7 +476,16 @@ function saveUser() {
         .then((data) => {
             if (!data.success) throw new Error(data.message || 'Erro');
             if (data.temp_password) {
-                alert('Senha temporaria: ' + data.temp_password);
+                Swal.fire({
+                    title: 'Senha Temporária Gerada!',
+                    html: `A senha de acesso do usuário é: <br><br><strong class="text-brand-500 font-mono text-xl select-all px-4 py-2 bg-slate-50 border border-slate-100 rounded-lg inline-block">${data.temp_password}</strong>`,
+                    icon: 'success',
+                    confirmButtonText: '<i class="fas fa-copy mr-2"></i>Copiar e Fechar',
+                    confirmButtonColor: '#2563eb',
+                }).then(() => {
+                    navigator.clipboard.writeText(data.temp_password);
+                    showNotification('Senha copiada!', 'success');
+                });
             }
             const avatarFile = document.getElementById('userAvatar').files[0];
             const savedUserId = data.user_id || id;
@@ -527,38 +555,93 @@ function toggleUserStatus(id, status) {
 }
 
 function resetUserPassword(id) {
-    if (!confirm('Deseja resetar a senha deste usuario?')) return;
-    fetch('api_users.php?action=reset_password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-    })
-        .then((res) => res.json())
-        .then((data) => {
-            if (!data.success) throw new Error(data.message || 'Erro');
-            alert('Nova senha temporaria: ' + data.temp_password);
-        })
-        .catch((err) => showNotification('Erro: ' + err.message, 'error'));
+    Swal.fire({
+        title: 'Resetar Senha?',
+        text: 'Uma nova senha temporária será gerada para este usuário.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sim, resetar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#2563eb',
+        cancelButtonColor: '#64748b',
+        customClass: {
+            confirmButton: 'rounded-xl font-semibold text-sm px-4 py-2',
+            cancelButton: 'rounded-xl font-semibold text-sm px-4 py-2'
+        }
+    }).then((result) => {
+        if (result.isConfirmed) {
+            fetch('api_users.php?action=reset_password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id })
+            })
+                .then((res) => res.json())
+                .then((data) => {
+                    if (!data.success) throw new Error(data.message || 'Erro');
+                    Swal.fire({
+                        title: 'Nova Senha Temporária!',
+                        html: `A nova senha gerada é: <br><br><strong class="text-brand-500 font-mono text-xl select-all px-4 py-2 bg-slate-50 border border-slate-100 rounded-lg inline-block">${data.temp_password}</strong>`,
+                        icon: 'success',
+                        confirmButtonText: '<i class="fas fa-copy mr-2"></i>Copiar e Fechar',
+                        confirmButtonColor: '#2563eb'
+                    }).then(() => {
+                        navigator.clipboard.writeText(data.temp_password);
+                        showNotification('Senha copiada!', 'success');
+                    });
+                })
+                .catch((err) => showNotification('Erro: ' + err.message, 'error'));
+        }
+    });
 }
 
 function deleteUser(id) {
-    if (!confirm('Deseja excluir este usuario?')) return;
-    fetch('api_users.php?action=delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-    })
-        .then((res) => res.json())
-        .then((data) => {
-            if (!data.success) throw new Error(data.message || 'Erro');
-            showNotification('Usuario removido', 'success');
-            loadUsers();
-        })
-        .catch((err) => showNotification('Erro: ' + err.message, 'error'));
+    Swal.fire({
+        title: 'Excluir Usuário?',
+        text: 'Esta ação não poderá ser desfeita!',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sim, excluir',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#64748b'
+    }).then((result) => {
+        if (result.isConfirmed) {
+            fetch('api_users.php?action=delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id })
+            })
+                .then((res) => res.json())
+                .then((data) => {
+                    if (!data.success) throw new Error(data.message || 'Erro');
+                    showNotification('Usuário removido', 'success');
+                    loadUsers();
+                })
+                .catch((err) => showNotification('Erro: ' + err.message, 'error'));
+        }
+    });
 }
 
 function editClientPermissions(userId) {
-    alert('Funcionalidade de edicao de permissoes de clientes sera implementada em breve.\n\nPor enquanto, as permissoes dos clientes sao:\n- Visualizar seus proprios projetos\n- Ver faturas e pagamentos\n- Abrir tickets de suporte\n- Baixar documentos\n- Atualizar perfil');
+    Swal.fire({
+        title: 'Permissões de Clientes',
+        html: `
+            <div class="text-left space-y-3 text-sm text-slate-600">
+                <p>A edição personalizada de permissões de clientes estará disponível em breve.</p>
+                <p class="font-bold text-slate-800">Por padrão, os clientes podem:</p>
+                <ul class="list-disc pl-5 space-y-1 font-semibold text-slate-500">
+                    <li>Visualizar seus próprios projetos</li>
+                    <li>Ver faturas e pagamentos</li>
+                    <li>Abrir tickets de suporte</li>
+                    <li>Baixar documentos</li>
+                    <li>Atualizar perfil</li>
+                </ul>
+            </div>
+        `,
+        icon: 'info',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#2563eb'
+    });
 }
 
 function openUserTypeModal() {
@@ -646,36 +729,49 @@ function saveUserType() {
 }
 
 function deleteUserType(id) {
-    if (!confirm('Deseja excluir este tipo?')) return;
-    fetch('api_users.php?action=delete_type', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-    })
-        .then((res) => res.json())
-        .then((data) => {
-            if (!data.success) throw new Error(data.message || 'Erro');
-            showNotification('Tipo removido', 'success');
-            loadUserTypes();
-        })
-        .catch((err) => showNotification('Erro: ' + err.message, 'error'));
+    Swal.fire({
+        title: 'Excluir Tipo?',
+        text: 'Esta ação não poderá ser desfeita e pode afetar usuários vinculados!',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sim, excluir',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#64748b'
+    }).then((result) => {
+        if (result.isConfirmed) {
+            fetch('api_users.php?action=delete_type', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id })
+            })
+                .then((res) => res.json())
+                .then((data) => {
+                    if (!data.success) throw new Error(data.message || 'Erro');
+                    showNotification('Tipo de usuário removido', 'success');
+                    loadUserTypes();
+                })
+                .catch((err) => showNotification('Erro: ' + err.message, 'error'));
+        }
+    });
 }
 
 function showNotification(message, type) {
-    const notification = document.createElement('div');
-    notification.className = `fixed top-4 right-4 px-6 py-4 rounded-lg shadow-lg z-50 ${
-        type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-    }`;
-    notification.innerHTML = `
-        <div class="flex items-center">
-            <i class="fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'} mr-2"></i>
-            <span>${message}</span>
-        </div>
-    `;
-    document.body.appendChild(notification);
-    setTimeout(() => {
-        notification.remove();
-    }, 3000);
+    const Toast = Swal.mixin({
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3000,
+        timerProgressBar: true,
+        didOpen: (toast) => {
+            toast.addEventListener('mouseenter', Swal.stopTimer)
+            toast.addEventListener('mouseleave', Swal.resumeTimer)
+        }
+    });
+    Toast.fire({
+        icon: type === 'success' ? 'success' : 'error',
+        title: message
+    });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
