@@ -16,6 +16,18 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+// Esta API não tinha NENHUMA checagem de permissão de módulo — qualquer
+// usuário logado (inclusive um cliente no próprio portal) conseguia puxar
+// relatório completo da empresa (financeiro, clientes, assinaturas etc.)
+// direto pela URL, sem passar pela tela relatorios.php nem pela permissão
+// 'relatorios' que a protege.
+if (!userHasPermission('relatorios')) {
+    http_response_code(403);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+    exit;
+}
+
 require_once __DIR__ . '/../classes/Reports/ReportResult.php';
 require_once __DIR__ . '/../classes/Reports/ReportBuilderInterface.php';
 require_once __DIR__ . '/../classes/Reports/FilterValidator.php';

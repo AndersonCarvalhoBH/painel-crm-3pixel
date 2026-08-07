@@ -31,6 +31,24 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
 }
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
+
+// Esta API é usada tanto por financeiro.php (módulo Financeiro) quanto de
+// dentro de ficha_cliente.php (módulo Clientes) — antes desta checagem,
+// QUALQUER usuário com role='admin' (mesmo um Tipo de Usuário restrito sem
+// nenhuma das duas permissões marcadas) conseguia usar a API direto.
+if (!userHasPermission('financeiro') && !userHasPermission('clientes')) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+    exit;
+}
+
+// Restrições (ver helpers/permission_restrictions.php) — usadas nas actions
+// chamadas de dentro da ficha do cliente (save_payment_note,
+// create_manual_client_payment, delete_manual_client_payment).
+$hideValues = userMustHideClientValues();
+$scopedToAllocated = userMustScopeToAllocatedProjects();
 
 // Ler API Key
 $envFile = __DIR__ . '/.env';
@@ -765,7 +783,12 @@ case 'save_payment_note':
         http_response_code(405);
         exit;
     }
-    
+    if ($hideValues) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Seu perfil de acesso não permite editar dados financeiros.']);
+        exit;
+    }
+
     $paymentId = $_POST['id'] ?? '';
     $note = trim($_POST['note'] ?? '');
     
@@ -818,6 +841,153 @@ case 'save_payment_note':
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['success' => false, 'message' => 'Erro ao salvar: ' . $e->getMessage()]);
+    }
+    exit;
+
+// ============================================================
+// ACTION: create_manual_client_payment — Criar pagamento manual/PIX direto do cliente
+// ============================================================
+case 'create_manual_client_payment':
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        exit;
+    }
+    if ($hideValues) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Seu perfil de acesso não permite registrar pagamentos.']);
+        exit;
+    }
+
+    $clientId = (int)($_POST['client_id'] ?? 0);
+    $description = trim($_POST['description'] ?? '');
+    $rawVal = str_replace(['R$', ' ', '.'], '', $_POST['value'] ?? '0');
+    $rawVal = str_replace(',', '.', $rawVal);
+    $value = (float)$rawVal;
+    $dueDate = $_POST['due_date'] ?? date('Y-m-d');
+    $status = $_POST['status'] ?? 'RECEIVED';
+    $paidAt = $_POST['paid_at'] ?? ($status === 'RECEIVED' ? date('Y-m-d H:i:s') : null);
+    $paymentMethod = $_POST['payment_method'] ?? 'PIX_DIRETO';
+    $notes = trim($_POST['notes'] ?? '');
+
+    if ($clientId <= 0 || empty($description) || $value <= 0) {
+        echo json_encode(['success' => false, 'message' => 'Por favor, preencha todos os campos obrigatórios (Cliente, Descrição e Valor).']);
+        exit;
+    }
+
+    if ($scopedToAllocated) {
+        $pdoScope = Database::getInstance()->getConnection();
+        $allocatedClientIds = getAllocatedClientIds($pdoScope, $_SESSION['user_id']);
+        if (!in_array($clientId, $allocatedClientIds, true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Acesso negado: cliente fora da sua alocação.']);
+            exit;
+        }
+    }
+
+    try {
+        $pdo = Database::getInstance()->getConnection();
+        ensureManualPaymentsTable($pdo);
+        
+        $stmtC = $pdo->prepare("SELECT name, email, cpf_cnpj, asaas_id, asaas_customer_id FROM clients WHERE id = ?");
+        $stmtC->execute([$clientId]);
+        $client = $stmtC->fetch(PDO::FETCH_ASSOC);
+        if (!$client) {
+            echo json_encode(['success' => false, 'message' => 'Cliente não encontrado.']);
+            exit;
+        }
+        
+        $asaasCustId = $client['asaas_customer_id'] ?? $client['asaas_id'] ?? null;
+        $clientName = $client['name'];
+        $clientEmail = $client['email'] ?? null;
+        $clientDoc = $client['cpf_cnpj'] ?? null;
+        
+        $receiptUrl = null;
+        if (isset($_FILES['receipt']) && $_FILES['receipt']['error'] === UPLOAD_ERR_OK) {
+            $uploadDir = __DIR__ . '/uploads/receipts/';
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+            $filename = uniqid('manual_receipt_') . '_' . preg_replace('/[^a-zA-Z0-9_\.-]/', '_', basename($_FILES['receipt']['name']));
+            $targetPath = $uploadDir . $filename;
+            if (move_uploaded_file($_FILES['receipt']['tmp_name'], $targetPath)) {
+                $receiptUrl = 'uploads/receipts/' . $filename;
+            }
+        }
+        
+        try { $pdo->exec("ALTER TABLE manual_payments ADD COLUMN status VARCHAR(20) DEFAULT 'RECEIVED'"); } catch (Exception $e) {}
+        try { $pdo->exec("ALTER TABLE manual_payments ADD COLUMN receipt_url VARCHAR(500) NULL"); } catch (Exception $e) {}
+        
+        $userId = $_SESSION['user_id'] ?? 1;
+        $stmt = $pdo->prepare("INSERT INTO manual_payments (
+            client_id, asaas_customer_id, client_name, client_email, client_document,
+            description, billing_type, payment_method, original_value, paid_value,
+            due_date, paid_at, status, notes, receipt_url, created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        
+        $stmt->execute([
+            $clientId,
+            $asaasCustId,
+            $clientName,
+            $clientEmail,
+            $clientDoc,
+            $description,
+            $paymentMethod,
+            $paymentMethod,
+            $value,
+            $value,
+            $dueDate,
+            $paidAt,
+            $status,
+            $notes,
+            $receiptUrl,
+            $userId
+        ]);
+        
+        echo json_encode(['success' => true, 'message' => 'Pagamento manual / PIX registrado com sucesso!']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => 'Erro ao salvar pagamento: ' . $e->getMessage()]);
+    }
+    exit;
+
+case 'delete_manual_client_payment':
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        exit;
+    }
+    if ($hideValues) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Seu perfil de acesso não permite remover pagamentos.']);
+        exit;
+    }
+
+    $manualId = (int)($_POST['id'] ?? 0);
+    if ($manualId <= 0) {
+        echo json_encode(['success' => false, 'message' => 'ID inválido']);
+        exit;
+    }
+
+    try {
+        $pdo = Database::getInstance()->getConnection();
+
+        if ($scopedToAllocated) {
+            $stmtCheck = $pdo->prepare("SELECT client_id FROM manual_payments WHERE id = ?");
+            $stmtCheck->execute([$manualId]);
+            $row = $stmtCheck->fetch(PDO::FETCH_ASSOC);
+            $allocatedClientIds = getAllocatedClientIds($pdo, $_SESSION['user_id']);
+            if (!$row || !in_array((int) ($row['client_id'] ?? 0), $allocatedClientIds, true)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+                exit;
+            }
+        }
+
+        $stmt = $pdo->prepare("DELETE FROM manual_payments WHERE id = ?");
+        $stmt->execute([$manualId]);
+        echo json_encode(['success' => true, 'message' => 'Pagamento manual removido com sucesso!']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => 'Erro ao remover: ' . $e->getMessage()]);
     }
     exit;
 
