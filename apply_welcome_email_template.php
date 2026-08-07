@@ -59,9 +59,9 @@ $bodyHtml = <<<'HTML'
 
   <tr>
     <td style="padding:36px 32px 8px 32px;">
-      <h1 style="margin:0 0 16px 0; font-size:22px; color:#0f172a;">Olá, {{cliente.nome}}! Seu acesso está liberado 🎉</h1>
+      <h1 style="margin:0 0 16px 0; font-size:22px; color:#0f172a;">Seu acesso ao Painel está liberado! 🎉</h1>
       <p style="margin:0 0 12px 0; font-size:15px; line-height:1.6; color:#334155;">
-        A partir de agora você pode acompanhar tudo o que fazemos pra você em um só lugar: projetos, hospedagem, financeiro e suporte — direto pelo nosso Painel do Cliente, 24 horas por dia.
+        Olá, {{cliente.nome}}! A partir de agora você pode acompanhar tudo o que fazemos pra você em um só lugar: projetos, hospedagem, financeiro e suporte — direto pelo nosso Painel do Cliente, 24 horas por dia.
       </p>
     </td>
   </tr>
@@ -69,8 +69,9 @@ $bodyHtml = <<<'HTML'
   <tr>
     <td style="padding:16px 32px 32px 32px; text-align:center;">
       <a href="{{set_password_link}}" style="display:inline-block; background-color:#4f46e5; color:#ffffff; text-decoration:none; font-weight:700; font-size:15px; padding:14px 36px; border-radius:10px;">
-        Definir minha senha e acessar →
+        Acessar o Painel →
       </a>
+      <div style="margin-top:10px; font-size:12px; color:#94a3b8;">painel.3pixeldesign.com.br</div>
     </td>
   </tr>
 
@@ -85,7 +86,7 @@ $bodyHtml = <<<'HTML'
               <div style="width:24px; height:24px; background-color:#4f46e5; color:#fff; border-radius:50%; text-align:center; line-height:24px; font-size:12px; font-weight:700;">1</div>
             </td>
             <td style="padding-bottom:14px; font-size:14px; line-height:1.5; color:#334155;">
-              Clique no botão acima pra criar sua senha (o link expira em alguns dias, por segurança).
+              <strong>E-mail:</strong> use o mesmo e-mail que você já usa com a gente (o mesmo do cadastro/Asaas): <strong>{{email}}</strong>.
             </td>
           </tr>
           <tr>
@@ -93,7 +94,7 @@ $bodyHtml = <<<'HTML'
               <div style="width:24px; height:24px; background-color:#4f46e5; color:#fff; border-radius:50%; text-align:center; line-height:24px; font-size:12px; font-weight:700;">2</div>
             </td>
             <td style="padding-bottom:14px; font-size:14px; line-height:1.5; color:#334155;">
-              Depois disso é só entrar em <a href="{{login_url}}" style="color:#4f46e5;">{{login_url}}</a> com o e-mail <strong>{{email}}</strong> e a senha que você acabou de criar.
+              <strong>Senha:</strong> clique no botão acima para criar a sua — é rápido, e você escolhe a senha que quiser.
             </td>
           </tr>
           <tr>
@@ -101,7 +102,7 @@ $bodyHtml = <<<'HTML'
               <div style="width:24px; height:24px; background-color:#4f46e5; color:#fff; border-radius:50%; text-align:center; line-height:24px; font-size:12px; font-weight:700;">3</div>
             </td>
             <td style="font-size:14px; line-height:1.5; color:#334155;">
-              Se o link expirar ou você esquecer a senha depois, é só clicar em <strong>"Esqueceu a senha?"</strong> na tela de login.
+              O link acima expira em alguns dias. Se isso acontecer ou você esquecer a senha depois, é só clicar em <strong>"Esqueceu a senha?"</strong> na tela de login e informar seu e-mail.
             </td>
           </tr>
         </table>
@@ -186,12 +187,13 @@ $bodyHtml = <<<'HTML'
 </html>
 HTML;
 
-$bodyText = "Ola {{cliente.nome}}! Seu acesso ao Painel do Cliente 3 Pixel Design esta liberado.\n\n"
-    . "Defina sua senha: {{set_password_link}}\n\n"
+$bodyText = "Seu acesso ao Painel do Cliente 3 Pixel Design esta liberado!\n\n"
+    . "Ola, {{cliente.nome}}! A partir de agora voce pode acompanhar projetos, hospedagem, financeiro e suporte direto pelo Painel do Cliente.\n\n"
+    . "Acessar o Painel: {{set_password_link}}\n\n"
     . "Como fazer login:\n"
-    . "1. Clique no link acima pra criar sua senha (expira em alguns dias, por seguranca).\n"
-    . "2. Depois, entre em {{login_url}} com o e-mail {{email}} e a senha que voce criou.\n"
-    . "3. Se o link expirar ou voce esquecer a senha depois, use 'Esqueceu a senha?' na tela de login.\n\n"
+    . "1. E-mail: use o mesmo e-mail que voce ja usa com a gente: {{email}}.\n"
+    . "2. Senha: clique no link acima para criar a sua - e rapido, e voce escolhe a senha que quiser.\n"
+    . "3. O link expira em alguns dias. Se isso acontecer ou voce esquecer a senha depois, use 'Esqueceu a senha?' na tela de login ({{login_url}}).\n\n"
     . "O que voce encontra no Painel: Dashboard, Projetos, Financeiro, Suporte e Reunioes.\n";
 
 $subject = 'Seu acesso ao Painel do Cliente está liberado! 🎉';
