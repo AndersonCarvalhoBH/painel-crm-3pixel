@@ -13,6 +13,13 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
 }
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
+
+// Restrição "ocultar valores financeiros" — o dashboard principal expõe MRR,
+// recebido/a receber, inadimplência etc. pra empresa inteira; quem tem essa
+// permissão marcada não pode ver nada disso aqui também.
+$hideValues = userMustHideClientValues();
 
 try {
     $pdo = Database::getInstance()->getConnection();
@@ -460,7 +467,23 @@ try {
     
     // 10. ALERTAS (removido, substituído pelas 3 colunas)
     $alertas = [];
-    
+
+    // Restrição "ocultar valores financeiros": zera todo número monetário antes
+    // de responder — mantém contagens (não são "valor") pra não quebrar os
+    // cards que só mostram quantidade.
+    if ($hideValues) {
+        foreach (['recebido_hoje', 'recebido_mes', 'a_receber_mes', 'vencidos', 'manual_hoje', 'manual_mes'] as $k) {
+            $financeiro[$k] = null;
+        }
+        foreach (($financeiro['clientes_em_atraso_lista'] ?? []) as &$cli) {
+            unset($cli['total']);
+        }
+        unset($cli);
+        $clientes['mrr'] = null;
+        $graficoFinanceiro['recebido'] = array_fill(0, count($graficoFinanceiro['recebido']), null);
+        $graficoFinanceiro['a_receber'] = array_fill(0, count($graficoFinanceiro['a_receber']), null);
+    }
+
     // Resposta
     echo json_encode([
         'success' => true,

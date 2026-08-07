@@ -138,6 +138,10 @@ try {
         }
     }
 
+    // Restrição "ocultar valores financeiros": usada no HTML abaixo pra
+    // esconder o painel de Valor do Projeto, a lista de planos com preço, etc.
+    $hideClientValues = userMustHideClientValues();
+
     // VISIBLE TABS INIT
     $visibleTabs = json_decode($project['visible_tabs'] ?? '[]', true);
     if ($project['visible_tabs'] === null) {
@@ -156,6 +160,16 @@ try {
         $plans = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
     } catch (Throwable $e) {
         $plans = [];
+    }
+
+    // O array $plans vira JSON (planOptions) mais abaixo pro JS montar o select
+    // de "Mudar de Plano" — se o perfil oculta valores, o preço não pode nem
+    // chegar no HTML/JS (não é só uma questão de não exibir na tela).
+    if ($hideClientValues) {
+        foreach ($plans as &$planRow) {
+            unset($planRow['price'], $planRow['monthly_value'], $planRow['monthly_price']);
+        }
+        unset($planRow);
     }
 
     $internalUsers = [];
@@ -258,7 +272,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
                     </div>
                     <div>
                         <p class="text-gray-500">Valor</p>
-                        <p class="font-semibold text-gray-900" id="projectValueLabel">R$ <?= number_format($project['plan_price'] ?? 0, 2, ',', '.') ?></p>
+                        <p class="font-semibold text-gray-900" id="projectValueLabel"><?= $hideClientValues ? '•••' : ('R$ ' . number_format($project['plan_price'] ?? 0, 2, ',', '.')) ?></p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -469,8 +483,10 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                             <option value="">Selecione um novo plano...</option>
                                             <?php foreach ($plans as $plan): ?>
                                                 <option value="<?= (int)$plan['id'] ?>">
-                                                    <?= htmlspecialchars($plan['name']) ?> 
+                                                    <?= htmlspecialchars($plan['name']) ?>
+                                                    <?php if (!$hideClientValues): ?>
                                                     (R$ <?= number_format($plan['price'] ?? $plan['monthly_value'] ?? 0, 2, ',', '.') ?>)
+                                                    <?php endif; ?>
                                                 </option>
                                             <?php endforeach; ?>
                                         </select>
@@ -483,6 +499,15 @@ include __DIR__ . '/partials/admin_layout_start.php';
                             </div>
 
                             <!-- Seção Valor do Projeto (desenvolvimento avulso, separado da mensalidade) -->
+                            <?php if ($hideClientValues): ?>
+                            <div class="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                                <h3 class="text-sm font-semibold text-gray-900 mb-3 flex items-center">
+                                    <i class="fas fa-file-invoice-dollar text-gray-400 mr-2"></i>
+                                    Valor do Projeto
+                                </h3>
+                                <p class="text-xs text-gray-500">Valores financeiros ocultos para seu perfil de acesso.</p>
+                            </div>
+                            <?php else: ?>
                             <div class="border border-gray-200 rounded-lg p-4 bg-gray-50">
                                 <h3 class="text-sm font-semibold text-gray-900 mb-3 flex items-center">
                                     <i class="fas fa-file-invoice-dollar text-emerald-600 mr-2"></i>
@@ -530,6 +555,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                     </div>
                                 </div>
                             </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -1162,6 +1188,10 @@ include __DIR__ . '/partials/admin_layout_start.php';
     const clientId = <?= (int)$clientId ?>;
     const initialTab = <?= json_encode($initialTab) ?>;
     const planOptions = <?= json_encode($plans, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    // Perfil sem acesso a valores financeiros (permissão 'clientes_ocultar_valores') —
+    // usado pro JS não tentar re-renderizar preço em cima de dados que o servidor
+    // já mandou mascarados/sem esses campos.
+    const hideClientValues = <?= $hideClientValues ? 'true' : 'false' ?>;
 
     let projectCache = null;
     let contractsLoaded = false;
@@ -1267,7 +1297,7 @@ include __DIR__ . '/partials/admin_layout_start.php';
         (planOptions || []).forEach((plan) => {
             const option = document.createElement('option');
             option.value = plan.id;
-            option.textContent = `${plan.name} - ${formatCurrency(plan.price)}`;
+            option.textContent = hideClientValues ? plan.name : `${plan.name} - ${formatCurrency(plan.price)}`;
             if (selectedId && String(plan.id) === String(selectedId)) {
                 option.selected = true;
             }
@@ -1592,6 +1622,14 @@ include __DIR__ . '/partials/admin_layout_start.php';
         const valueLabel = document.getElementById('projectValueLabel');
         if (statusLabel) statusLabel.textContent = project.status || '-';
         if (planLabel) planLabel.textContent = project.plan_name || '-';
+
+        if (hideClientValues) {
+            // api_projects.php (action=get) já vem sem plan_price/manual_amount pra
+            // esse perfil — não recalcular "0" em cima disso, senão parece que o
+            // projeto não tem cobrança.
+            if (valueLabel) valueLabel.textContent = '•••';
+            return;
+        }
 
         let value = project.plan_price || project.price;
         if ((project.billing_mode || '').toUpperCase() === 'MANUAL') {

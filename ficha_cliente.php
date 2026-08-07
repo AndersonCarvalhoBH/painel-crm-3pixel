@@ -192,6 +192,10 @@ try {
         }
     }
 
+    // Restrição "Ocultar valores financeiros": usada abaixo pra não mostrar R$
+    // nenhum (histórico de pagamentos, valor mensal, etc.) nesta ficha.
+    $hideClientValues = userMustHideClientValues();
+
     // Situação do cliente (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente)
     require_once __DIR__ . '/helpers/client_situacao_helper.php';
     $hadBillingHistory = false;
@@ -1208,10 +1212,12 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                 <span class="text-xs text-gray-500 bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-xl">
                                     Total: <?= count($payments) ?> registros
                                 </span>
+                                <?php if (!$hideClientValues): ?>
                                 <button onclick="openModalNovoPagamentoManual()" class="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white rounded-xl transition text-xs font-semibold flex items-center gap-1.5 shadow-sm">
                                     <i class="fas fa-plus"></i>
                                     <span>Registrar PIX / Manual</span>
                                 </button>
+                                <?php endif; ?>
                             </div>
                         </div>
                         
@@ -1347,10 +1353,12 @@ include __DIR__ . '/partials/admin_layout_start.php';
                                     <p class="text-sm text-gray-600">Projetos ativos</p>
                                     <p class="font-medium"><?= (int)$projectsSummary['active'] ?> de <?= (int)$projectsSummary['total'] ?></p>
                                 </div>
+                                <?php if (!$hideClientValues): ?>
                                 <div>
                                     <p class="text-sm text-gray-600">Valor total mensal</p>
                                     <p class="font-medium">R$ <?= number_format($projectsSummary['value'] ?? 0, 2, ',', '.') ?></p>
                                 </div>
+                                <?php endif; ?>
                                 <?php if (!empty($client['asaas_subscription_id'])): ?>
                                     <div>
                                         <p class="text-sm text-gray-600">Assinatura Asaas</p>
@@ -3121,6 +3129,19 @@ function generateClientDocument(e) {
         // recorrente) não impede outro projeto do mesmo cliente de ser "Assinatura Ativa" —
         // o badge do cliente reflete a soma de todos os projetos, este badge reflete só este.
         function computeProjectSituacao(project) {
+            // Preferir a situação já calculada no servidor (api_projects.php) — ela
+            // continua correta mesmo quando o valor monetário vem oculto da resposta
+            // (permissão 'clientes_ocultar_valores' zera monthly_value no JSON, o que
+            // faria o cálculo abaixo achar "Avulso" incorretamente).
+            if (project.situacao_key) {
+                const classMap = {
+                    suspended: 'bg-orange-100 text-orange-700',
+                    subscription_cancelled: 'bg-gray-100 text-gray-700',
+                    subscription_active: 'bg-emerald-100 text-emerald-700',
+                    avulso: 'bg-blue-100 text-blue-700'
+                };
+                return { label: project.situacao_label, className: classMap[project.situacao_key] || classMap.avulso };
+            }
             if (project.status === 'suspended') {
                 return { label: 'Suspenso', className: 'bg-orange-100 text-orange-700' };
             }
@@ -4160,6 +4181,11 @@ function loadWhmPackages() {
             const el = document.getElementById('devValueClientSummary');
             if (!el) return;
 
+            if (hideClientValues) {
+                el.innerHTML = '<p class="text-sm text-gray-400">Valores financeiros ocultos para seu perfil de acesso.</p>';
+                return;
+            }
+
             try {
                 const [projData, chargesData] = await Promise.all([
                     fetch(`api_projects.php?action=list&client_id=${clientId}`).then(r => r.json()),
@@ -4255,7 +4281,19 @@ function loadWhmPackages() {
         }
 
         // --- PAGINAÇÃO DINÂMICA DO HISTÓRICO DE PAGAMENTOS ---
-        const rawPaymentsData = <?= json_encode(array_values($payments), JSON_UNESCAPED_UNICODE) ?>;
+        <?php
+        // Restrição "Ocultar valores financeiros": remove o valor de cada pagamento
+        // antes de embutir no HTML — nunca chega ao navegador de quem não pode ver.
+        $paymentsForJs = array_values($payments);
+        if ($hideClientValues) {
+            foreach ($paymentsForJs as &$__p) {
+                unset($__p['value'], $__p['netValue'], $__p['originalValue']);
+            }
+            unset($__p);
+        }
+        ?>
+        const rawPaymentsData = <?= json_encode($paymentsForJs, JSON_UNESCAPED_UNICODE) ?>;
+        const hideClientValues = <?= $hideClientValues ? 'true' : 'false' ?>;
         let currentPmtPage = 1;
         const pmtPerPage = 5;
 
@@ -4292,7 +4330,7 @@ function loadWhmPackages() {
                                     (payment.status === 'PENDING' ? 'Pendente' :
                                     (payment.status === 'OVERDUE' ? 'Vencido' : payment.status));
 
-                const valFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(payment.value || 0);
+                const valFmt = hideClientValues ? '•••' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(payment.value || 0);
                 let dueFmt = payment.dueDate || '-';
                 if (dueFmt.includes('-')) {
                     const parts = dueFmt.split('T')[0].split('-');

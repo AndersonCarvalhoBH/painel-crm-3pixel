@@ -24,6 +24,8 @@ header('Content-Type: application/json');
 header('Cache-Control: no-cache, must-revalidate');
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 // Verificar autenticação
 if (!isset($_SESSION['user_id'])) {
@@ -32,11 +34,28 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+// Esta API é usada tanto pelo módulo Financeiro (financeiro_criar_cobranca.php,
+// financeiro_historico_cobrancas.php) quanto de dentro de Clientes/Projetos
+// (ficha_cliente.php, project_admin.php) — antes desta checagem, QUALQUER
+// usuário logado (inclusive um cliente) conseguia criar, cancelar ou deletar
+// cobrança direto pela API, sem checagem nenhuma de permissão de módulo.
+if (!userHasPermission('clientes') && !userHasPermission('financeiro')) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+    exit;
+}
+
 $action = $_GET['action'] ?? '';
 $userId = $_SESSION['user_id'];
 
 try {
     $pdo = Database::getInstance()->getConnection();
+
+    // Restrições de permissão (ver helpers/permission_restrictions.php) —
+    // lidas via `global` dentro de cada função abaixo.
+    $hideValues = userMustHideClientValues();
+    $scopedToAllocated = userMustScopeToAllocatedProjects();
+    $allocatedProjectIds = $scopedToAllocated ? getAllocatedProjectIds($pdo, $userId) : [];
     
     switch($action) {
         case 'search_clients':
@@ -164,25 +183,37 @@ ob_end_flush();
  * Buscar clientes (autocomplete)
  */
 function searchClients($pdo) {
+    global $scopedToAllocated, $allocatedProjectIds;
+
     $query = $_GET['q'] ?? '';
-    
+
     if (strlen($query) < 2) {
         echo json_encode(['success' => false, 'message' => 'Query muito curta']);
         return;
     }
-    
-    $stmt = $pdo->prepare("
-        SELECT id, name, email, phone, cpf_cnpj
-        FROM clients
-        WHERE name LIKE ? OR email LIKE ?
-        ORDER BY name
-        LIMIT 10
-    ");
-    
-    $searchTerm = "%{$query}%";
-    $stmt->execute([$searchTerm, $searchTerm]);
+
+    $sql = "SELECT id, name, email, phone, cpf_cnpj FROM clients WHERE (name LIKE ? OR email LIKE ?)";
+    $params = ["%{$query}%", "%{$query}%"];
+
+    // Restrição "ver só alocados": autocomplete não pode revelar clientes fora
+    // dos projetos em que o usuário está alocado.
+    if ($scopedToAllocated) {
+        require_once __DIR__ . '/helpers/permission_restrictions.php';
+        $allocatedClientIds = getAllocatedClientIds($pdo, $_SESSION['user_id']);
+        if (empty($allocatedClientIds)) {
+            echo json_encode(['success' => true, 'clients' => []]);
+            return;
+        }
+        $sql .= " AND id IN (" . implode(',', array_fill(0, count($allocatedClientIds), '?')) . ")";
+        $params = array_merge($params, $allocatedClientIds);
+    }
+
+    $sql .= " ORDER BY name LIMIT 10";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
     $clients = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    
+
     echo json_encode([
         'success' => true,
         'clients' => $clients
@@ -193,41 +224,51 @@ function searchClients($pdo) {
  * Buscar projetos de um cliente
  */
 function getProjects($pdo) {
+    global $scopedToAllocated, $allocatedProjectIds;
+
     $clientId = $_GET['client_id'] ?? 0;
-    
+
     error_log("getProjects chamado com client_id: " . $clientId);
-    
+
     if (!$clientId) {
         error_log("Cliente não informado");
         echo json_encode(['success' => false, 'message' => 'Cliente não informado']);
         return;
     }
-    
+
     // Verificar se o cliente existe
     $stmt = $pdo->prepare("SELECT name FROM clients WHERE id = ?");
     $stmt->execute([$clientId]);
     $client = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if (!$client) {
         error_log("Cliente ID $clientId não encontrado");
         echo json_encode(['success' => false, 'message' => 'Cliente não encontrado']);
         return;
     }
-    
+
     error_log("Cliente encontrado: " . $client['name']);
-    
-    $stmt = $pdo->prepare("
-        SELECT id, name, status
-        FROM projects
-        WHERE client_id = ?
-        ORDER BY name
-    ");
-    
-    $stmt->execute([$clientId]);
+
+    $sql = "SELECT id, name, status FROM projects WHERE client_id = ?";
+    $params = [$clientId];
+
+    if ($scopedToAllocated) {
+        if (empty($allocatedProjectIds)) {
+            echo json_encode(['success' => true, 'projects' => [], 'client_name' => $client['name']]);
+            return;
+        }
+        $sql .= " AND id IN (" . implode(',', array_fill(0, count($allocatedProjectIds), '?')) . ")";
+        $params = array_merge($params, $allocatedProjectIds);
+    }
+
+    $sql .= " ORDER BY name";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
     $projects = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    
+
     error_log("Projetos encontrados: " . count($projects));
-    
+
     echo json_encode([
         'success' => true,
         'projects' => $projects,
@@ -239,17 +280,26 @@ function getProjects($pdo) {
  * Salvar cobrança (rascunho ou criar)
  */
 function saveCharge($pdo, $userId, $status = 'draft') {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+    if ($hideValues) {
+        throw new Exception('Seu perfil de acesso não permite criar ou alterar cobranças.');
+    }
+
     $chargeType = $_POST['charge_type'] ?? 'existing_client';
     $clientId = $_POST['client_id'] ?? null;
     $projectId = $_POST['project_id'] ?? null;
-    
+
     // Converter strings vazias para null (evita erro de foreign key)
     if (empty($clientId)) $clientId = null;
     if (empty($projectId)) $projectId = null;
-    
+
     // Converter para inteiro se não for null
     if ($clientId !== null) $clientId = intval($clientId);
     if ($projectId !== null) $projectId = intval($projectId);
+
+    if ($scopedToAllocated && (!$projectId || !in_array($projectId, $allocatedProjectIds, true))) {
+        throw new Exception('Acesso negado: projeto fora da sua alocação.');
+    }
     
     // Dados do cliente
     $customerName = $_POST['customer_name'] ?? '';
@@ -363,6 +413,11 @@ function saveCharge($pdo, $userId, $status = 'draft') {
  * status='paid', pra contar no "recebido" do Valor do Projeto (ver getProjectValueSummary()).
  */
 function registerManualCharge($pdo, $userId) {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+    if ($hideValues) {
+        throw new Exception('Seu perfil de acesso não permite registrar pagamentos.');
+    }
+
     $clientId = $_POST['client_id'] ?? null;
     $projectId = $_POST['project_id'] ?? null;
 
@@ -371,6 +426,10 @@ function registerManualCharge($pdo, $userId) {
     }
     $clientId = intval($clientId);
     $projectId = !empty($projectId) ? intval($projectId) : null;
+
+    if ($scopedToAllocated && (!$projectId || !in_array($projectId, $allocatedProjectIds, true))) {
+        throw new Exception('Acesso negado: projeto fora da sua alocação.');
+    }
 
     $stmt = $pdo->prepare("SELECT name, email, phone, cpf_cnpj FROM clients WHERE id = ?");
     $stmt->execute([$clientId]);
@@ -417,8 +476,13 @@ function registerManualCharge($pdo, $userId) {
  * Criar cobrança e gerar no Asaas
  */
 function createCharge($pdo, $userId) {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+    if ($hideValues) {
+        throw new Exception('Seu perfil de acesso não permite criar cobranças.');
+    }
+
     error_log("createCharge iniciado");
-    
+
     // Verificar se arquivos necessários existem
     if (!file_exists(__DIR__ . '/checkout/AsaasAPI.php')) {
         throw new Exception('Arquivo AsaasAPI.php não encontrado');
@@ -453,7 +517,11 @@ function createCharge($pdo, $userId) {
     // Converter para inteiro se não for null
     if ($clientId !== null) $clientId = intval($clientId);
     if ($projectId !== null) $projectId = intval($projectId);
-    
+
+    if ($scopedToAllocated && (!$projectId || !in_array($projectId, $allocatedProjectIds, true))) {
+        throw new Exception('Acesso negado: projeto fora da sua alocação.');
+    }
+
     error_log("Tipo: $chargeType, Cliente ID: " . ($clientId ?? 'NULL') . ", Projeto ID: " . ($projectId ?? 'NULL'));
     
     // Dados do cliente
@@ -640,6 +708,8 @@ function createCharge($pdo, $userId) {
  * Listar cobranças
  */
 function listCharges($pdo) {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+
     $status = $_GET['status'] ?? 'all';
     $type = $_GET['type'] ?? 'all';
     $dateStart = $_GET['date_start'] ?? '';
@@ -647,8 +717,37 @@ function listCharges($pdo) {
     $projectId = $_GET['project_id'] ?? '';
     $clientId = $_GET['client_id'] ?? '';
 
+    $emptyStats = [
+        'total_amount' => 0, 'total_count' => 0,
+        'pending_amount' => 0, 'pending_count' => 0,
+        'paid_amount' => 0, 'paid_count' => 0,
+        'overdue_amount' => 0, 'overdue_count' => 0
+    ];
+
+    // Restrição "ver só alocados": sem project_id explícito não dá pra saber se
+    // a cobrança é de um projeto do usuário, então restringe a lista aos
+    // projetos alocados (ou, se um project_id específico foi pedido e não é
+    // alocado, nega de vez).
+    if ($scopedToAllocated) {
+        if ($projectId !== '' && !in_array((int) $projectId, $allocatedProjectIds, true)) {
+            echo json_encode(['success' => true, 'charges' => [], 'stats' => $emptyStats]);
+            return;
+        }
+        if ($projectId === '') {
+            if (empty($allocatedProjectIds)) {
+                echo json_encode(['success' => true, 'charges' => [], 'stats' => $emptyStats]);
+                return;
+            }
+        }
+    }
+
     $where = ['1=1'];
     $params = [];
+
+    if ($scopedToAllocated && $projectId === '') {
+        $where[] = 'project_id IN (' . implode(',', array_fill(0, count($allocatedProjectIds), '?')) . ')';
+        $params = array_merge($params, $allocatedProjectIds);
+    }
 
     if ($status !== 'all') {
         $where[] = 'status = ?';
@@ -713,7 +812,18 @@ function listCharges($pdo) {
             $stats['overdue_count']++;
         }
     }
-    
+
+    if ($hideValues) {
+        foreach ($charges as &$c) {
+            unset($c['total_amount'], $c['paid_value']);
+        }
+        unset($c);
+        $stats['total_amount'] = null;
+        $stats['pending_amount'] = null;
+        $stats['paid_amount'] = null;
+        $stats['overdue_amount'] = null;
+    }
+
     echo json_encode([
         'success' => true,
         'charges' => $charges,
@@ -725,27 +835,41 @@ function listCharges($pdo) {
  * Buscar cobrança específica
  */
 function getCharge($pdo) {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+
     $id = $_GET['id'] ?? 0;
-    
+
     if (!$id) {
         throw new Exception('ID não informado');
     }
-    
+
     $stmt = $pdo->prepare("SELECT * FROM charges_view WHERE id = ?");
     $stmt->execute([$id]);
     $charge = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if (!$charge) {
         throw new Exception('Cobrança não encontrada');
     }
-    
+
+    if ($scopedToAllocated && !in_array((int) ($charge['project_id'] ?? 0), $allocatedProjectIds, true)) {
+        throw new Exception('Acesso negado');
+    }
+
     // Buscar itens
     $stmt = $pdo->prepare("SELECT * FROM charge_items WHERE charge_id = ? ORDER BY sort_order");
     $stmt->execute([$id]);
     $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    
+
     $charge['items'] = $items;
-    
+
+    if ($hideValues) {
+        unset($charge['total_amount'], $charge['paid_value']);
+        foreach ($charge['items'] as &$item) {
+            unset($item['unit_price'], $item['total_price']);
+        }
+        unset($item);
+    }
+
     echo json_encode([
         'success' => true,
         'charge' => $charge
@@ -756,21 +880,30 @@ function getCharge($pdo) {
  * Atualizar cobrança
  */
 function updateCharge($pdo, $userId) {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+    if ($hideValues) {
+        throw new Exception('Seu perfil de acesso não permite alterar cobranças.');
+    }
+
     $id = $_POST['id'] ?? 0;
-    
+
     if (!$id) {
         throw new Exception('ID não informado');
     }
-    
+
     // Verificar se existe e se está em rascunho
-    $stmt = $pdo->prepare("SELECT status FROM one_time_charges WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT status, project_id FROM one_time_charges WHERE id = ?");
     $stmt->execute([$id]);
     $charge = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if (!$charge) {
         throw new Exception('Cobrança não encontrada');
     }
-    
+
+    if ($scopedToAllocated && !in_array((int) ($charge['project_id'] ?? 0), $allocatedProjectIds, true)) {
+        throw new Exception('Acesso negado');
+    }
+
     if ($charge['status'] !== 'draft') {
         throw new Exception('Apenas rascunhos podem ser editados');
     }
@@ -787,20 +920,29 @@ function updateCharge($pdo, $userId) {
  * Cancelar cobrança
  */
 function cancelCharge($pdo) {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+    if ($hideValues) {
+        throw new Exception('Seu perfil de acesso não permite cancelar cobranças.');
+    }
+
     $id = $_GET['id'] ?? $_POST['id'] ?? 0;
-    
+
     if (!$id) {
         throw new Exception('ID não informado');
     }
-    
-    $stmt = $pdo->prepare("SELECT asaas_payment_id, status FROM one_time_charges WHERE id = ?");
+
+    $stmt = $pdo->prepare("SELECT asaas_payment_id, status, project_id FROM one_time_charges WHERE id = ?");
     $stmt->execute([$id]);
     $charge = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if (!$charge) {
         throw new Exception('Cobrança não encontrada');
     }
-    
+
+    if ($scopedToAllocated && !in_array((int) ($charge['project_id'] ?? 0), $allocatedProjectIds, true)) {
+        throw new Exception('Acesso negado');
+    }
+
     // Se tiver ID do Asaas, tentar cancelar lá primeiro
     if (!empty($charge['asaas_payment_id']) && $charge['status'] !== 'paid') {
         try {
@@ -838,20 +980,30 @@ function cancelCharge($pdo) {
  * Deletar cobrança (remove do sistema e cancela no Asaas)
  */
 function deleteCharge($pdo) {
+    global $hideValues, $scopedToAllocated, $allocatedProjectIds;
+    if ($hideValues) {
+        throw new Exception('Seu perfil de acesso não permite excluir cobranças.');
+    }
+
     $id = $_GET['id'] ?? $_POST['id'] ?? 0;
-    
+
     if (!$id) {
         throw new Exception('ID não informado');
     }
-    
-    $stmt = $pdo->prepare("SELECT asaas_payment_id, status FROM one_time_charges WHERE id = ?");
+
+    $stmt = $pdo->prepare("SELECT asaas_payment_id, status, project_id FROM one_time_charges WHERE id = ?");
     $stmt->execute([$id]);
     $charge = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if (!$charge) {
         throw new Exception('Cobrança não encontrada');
     }
-    
+
+    if ($scopedToAllocated && !in_array((int) ($charge['project_id'] ?? 0), $allocatedProjectIds, true)) {
+        throw new Exception('Acesso negado');
+    }
+
+
     // Tentar cancelar no Asaas se houver ID
     if (!empty($charge['asaas_payment_id']) && $charge['status'] !== 'paid') {
         try {
@@ -891,6 +1043,8 @@ function deleteCharge($pdo) {
  * Estatísticas gerais
  */
 function getStats($pdo) {
+    global $hideValues;
+
     $stmt = $pdo->query("
         SELECT 
             COUNT(*) as total_count,
@@ -905,7 +1059,14 @@ function getStats($pdo) {
     ");
     
     $stats = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
+    if ($hideValues) {
+        $stats['total_amount'] = null;
+        $stats['pending_amount'] = null;
+        $stats['paid_amount'] = null;
+        $stats['overdue_amount'] = null;
+    }
+
     echo json_encode([
         'success' => true,
         'stats' => $stats

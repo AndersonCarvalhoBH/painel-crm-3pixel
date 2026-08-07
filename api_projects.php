@@ -253,6 +253,23 @@ try {
                 $row['billing_mode'] = $mode;
                 $row['monthly_value'] = $val;
 
+                // Situação (Assinatura Ativa/Cancelada/Avulso/Suspenso) calculada aqui, ANTES
+                // de mascarar os valores — assim quem tem 'clientes_ocultar_valores' continua
+                // vendo a categoria (não é um valor monetário), só não o número em si.
+                if (($row['status'] ?? '') === 'suspended') {
+                    $row['situacao_key'] = 'suspended';
+                    $row['situacao_label'] = 'Suspenso';
+                } elseif (($row['status'] ?? '') === 'inactive') {
+                    $row['situacao_key'] = 'subscription_cancelled';
+                    $row['situacao_label'] = 'Assinatura Cancelada';
+                } elseif ($val > 0) {
+                    $row['situacao_key'] = 'subscription_active';
+                    $row['situacao_label'] = 'Assinatura Ativa';
+                } else {
+                    $row['situacao_key'] = 'avulso';
+                    $row['situacao_label'] = 'Avulso';
+                }
+
                 array_walk_recursive($row, function(&$item) {
                      if (is_string($item) && !mb_check_encoding($item, 'UTF-8')) $item = mb_convert_encoding($item, 'UTF-8', 'ISO-8859-1');
                 });
