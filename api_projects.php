@@ -133,13 +133,25 @@ try {
                 ";
             }
 
-            $sql = "SELECT " . implode(', ', $selectFields) . " 
-                    FROM projects p 
+            $sql = "SELECT " . implode(', ', $selectFields) . "
+                    FROM projects p
                     {$joins}
-                    WHERE p.deleted_at IS NULL
-                    ORDER BY p.name ASC";
+                    WHERE p.deleted_at IS NULL";
+            $sqlParamsAll = [];
+            // Restrição "ver só alocados": usado tanto pela página projetos.php
+            // quanto pelo seletor de projeto em tarefas.php.
+            if ($scopedToAllocated) {
+                if (empty($allocatedProjectIds)) {
+                    echo json_encode(['success' => true, 'projects' => []]);
+                    break;
+                }
+                $sql .= " AND p.id IN (" . implode(',', array_fill(0, count($allocatedProjectIds), '?')) . ")";
+                $sqlParamsAll = $allocatedProjectIds;
+            }
+            $sql .= " ORDER BY p.name ASC";
 
-            $stmt = $pdo->query($sql);
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($sqlParamsAll);
             $rawProjects = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             $projects = [];
@@ -159,9 +171,27 @@ try {
                 $row['billing_mode'] = $mode;
                 $row['monthly_value'] = $val;
 
+                if (($row['status'] ?? '') === 'suspended') {
+                    $row['situacao_key'] = 'suspended';
+                    $row['situacao_label'] = 'Suspenso';
+                } elseif (($row['status'] ?? '') === 'inactive') {
+                    $row['situacao_key'] = 'subscription_cancelled';
+                    $row['situacao_label'] = 'Assinatura Cancelada';
+                } elseif ($val > 0) {
+                    $row['situacao_key'] = 'subscription_active';
+                    $row['situacao_label'] = 'Assinatura Ativa';
+                } else {
+                    $row['situacao_key'] = 'avulso';
+                    $row['situacao_label'] = 'Avulso';
+                }
+
                 array_walk_recursive($row, function(&$item) {
                      if (is_string($item) && !mb_check_encoding($item, 'UTF-8')) $item = mb_convert_encoding($item, 'UTF-8', 'ISO-8859-1');
                 });
+
+                if ($hideProjectValues) {
+                    unset($row['monthly_value'], $row['plan_price'], $row['manual_amount'], $row['development_value']);
+                }
 
                 $projects[] = $row;
             }

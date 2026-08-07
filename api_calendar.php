@@ -41,6 +41,9 @@ switch ($action) {
     case 'list_all':
         listAllMeetings();
         break;
+    case 'list_meeting_targets':
+        listMeetingTargets();
+        break;
     case 'delete':
         deleteMeeting();
         break;
@@ -254,6 +257,38 @@ function getDashboardCalendarData($month, $year) {
 }
 
 
+/**
+ * Membros da equipe e clientes que o usuário logado pode convidar pra uma
+ * reunião — usado pelo modal "Agendar Reunião" em meetings.php. Administrador
+ * total vê todo mundo; demais usuários veem toda a equipe (sem restrição —
+ * pedido explícito: "solicitar reunião para membros da equipe") mas só os
+ * clientes em que estão alocados.
+ */
+function listMeetingTargets() {
+    global $pdo;
+
+    $stmtTeam = $pdo->prepare("SELECT id, name, email FROM users WHERE role = 'admin' AND status = 'active' AND id <> ? ORDER BY name");
+    $stmtTeam->execute([$_SESSION['user_id']]);
+    $team = $stmtTeam->fetchAll(PDO::FETCH_ASSOC);
+
+    $restrictions = getUserRestrictions();
+    if ($restrictions['full_admin'] || !userMustScopeToAllocatedProjects()) {
+        $clients = $pdo->query("SELECT id, name, email FROM clients WHERE status <> 'inactive' ORDER BY name LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $allocatedClientIds = getAllocatedClientIds($pdo, $_SESSION['user_id']);
+        if (empty($allocatedClientIds)) {
+            $clients = [];
+        } else {
+            $in = implode(',', array_fill(0, count($allocatedClientIds), '?'));
+            $stmtC = $pdo->prepare("SELECT id, name, email FROM clients WHERE id IN ($in) ORDER BY name");
+            $stmtC->execute($allocatedClientIds);
+            $clients = $stmtC->fetchAll(PDO::FETCH_ASSOC);
+        }
+    }
+
+    echo json_encode(['success' => true, 'team' => $team, 'clients' => $clients]);
+}
+
 function scheduleMeeting() {
     global $pdo;
     $input = file_get_contents('php://input');
@@ -261,6 +296,7 @@ function scheduleMeeting() {
 
     $leadId = $data['lead_id'] ?? null;
     $clientId = $data['client_id'] ?? null;
+    $attendeeUserId = $data['attendee_user_id'] ?? null;
     $title = $data['title'] ?? 'Reunião';
     $description = $data['description'] ?? '';
     $startTime = $data['start_time'] ?? null;
@@ -268,6 +304,28 @@ function scheduleMeeting() {
 
     if (!$startTime || !$endTime) {
         echo json_encode(['success' => false, 'message' => 'Datas são obrigatórias']);
+        return;
+    }
+
+    // Quem pode agendar reunião com quem — administrador total agenda com
+    // qualquer lead/cliente/membro da equipe; os demais só com membros da
+    // equipe (sem restrição) ou clientes em que estão alocados.
+    $restrictions = getUserRestrictions();
+    if (!$restrictions['full_admin']) {
+        if ($leadId) {
+            echo json_encode(['success' => false, 'message' => 'Seu perfil não pode agendar reunião com leads.']);
+            return;
+        }
+        if ($clientId && userMustScopeToAllocatedProjects()) {
+            $allocatedClientIds = getAllocatedClientIds($pdo, $_SESSION['user_id']);
+            if (!in_array((int) $clientId, $allocatedClientIds, true)) {
+                echo json_encode(['success' => false, 'message' => 'Acesso negado: cliente fora da sua alocação.']);
+                return;
+            }
+        }
+    }
+    if ($attendeeUserId && (int) $attendeeUserId === (int) $_SESSION['user_id']) {
+        echo json_encode(['success' => false, 'message' => 'Não é possível agendar reunião consigo mesmo.']);
         return;
     }
 
@@ -297,6 +355,16 @@ function scheduleMeeting() {
             $res = $stmt->fetch(PDO::FETCH_ASSOC);
             $email = $res['email'] ?? '';
             $typeName = "Cliente: " . $res['name'];
+        } elseif ($attendeeUserId) {
+            $stmt = $pdo->prepare("SELECT email, name FROM users WHERE id = ? AND status = 'active'");
+            $stmt->execute([$attendeeUserId]);
+            $res = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$res) {
+                echo json_encode(['success' => false, 'message' => 'Membro da equipe não encontrado']);
+                return;
+            }
+            $email = $res['email'] ?? '';
+            $typeName = "Equipe: " . $res['name'];
         }
 
         // Criar no Google
@@ -312,13 +380,14 @@ function scheduleMeeting() {
 
         // Salvar no Banco
         $stmt = $pdo->prepare("
-            INSERT INTO scheduled_meetings (user_id, lead_id, client_id, title, description, start_time, end_time, meet_link, google_event_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO scheduled_meetings (user_id, lead_id, client_id, attendee_user_id, title, description, start_time, end_time, meet_link, google_event_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $_SESSION['user_id'],
             $leadId ?: null,
             $clientId ?: null,
+            $attendeeUserId ?: null,
             $title,
             $description,
             $startTime,
@@ -335,10 +404,13 @@ function scheduleMeeting() {
         }
 
         // --- ENVIO DE E-MAILS (VIA AUTOMAÇÃO) ---
-        try {
+        // Automação é voltada a lead/cliente (manda e-mail pro contato
+        // externo); reunião entre membros da equipe não passa por ela — o
+        // convite do Google Calendar/Meet já avisa o convidado.
+        if ($leadId || $clientId) try {
             require_once __DIR__ . '/classes/EmailEventDispatcher.php';
             $dispatcher = new EmailEventDispatcher($pdo);
-            
+
             $userStmt = $pdo->prepare("SELECT email, name FROM users WHERE id = ?");
             $userStmt->execute([$_SESSION['user_id']]);
             $organizer = $userStmt->fetch(PDO::FETCH_ASSOC);

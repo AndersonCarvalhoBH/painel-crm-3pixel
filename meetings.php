@@ -55,6 +55,9 @@ $activeMenu = 'meetings';
                 <p class="text-sm text-gray-500">Gerencie todas as suas reuniões e calls agendadas</p>
             </div>
             <div class="flex items-center space-x-3">
+                <button onclick="window.showModalAgendarReuniao()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium flex items-center gap-2 shadow-lg shadow-blue-500/30">
+                    <i class="fas fa-plus"></i> Agendar Reunião
+                </button>
                  <button onclick="window.location.reload()" class="p-2 text-gray-400 hover:text-gray-600 transition">
                     <i class="fas fa-sync-alt"></i>
                 </button>
@@ -164,6 +167,68 @@ $activeMenu = 'meetings';
 
         </div>
     </main>
+
+    <!-- Modal: Agendar Reunião -->
+    <div id="modalAgendarReuniao" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div class="bg-gradient-to-r from-blue-900 to-blue-600 px-6 py-5 text-white flex items-center justify-between sticky top-0">
+                <h3 class="font-bold text-lg"><i class="fas fa-calendar-plus mr-2"></i>Agendar Reunião</h3>
+                <button onclick="window.closeModalAgendarReuniao()" class="p-2 hover:bg-white/20 rounded-xl transition-all">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="formAgendarReuniao" class="p-6 space-y-4" onsubmit="window.submitAgendarReuniao(event)">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Com quem</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="btnTipoEquipe" onclick="window.setTipoReuniao('team')" class="px-3 py-2 rounded-lg border-2 border-blue-600 bg-blue-50 text-blue-700 text-sm font-medium">
+                            <i class="fas fa-user-friends mr-1.5"></i>Membro da equipe
+                        </button>
+                        <button type="button" id="btnTipoCliente" onclick="window.setTipoReuniao('client')" class="px-3 py-2 rounded-lg border-2 border-gray-200 text-gray-600 text-sm font-medium">
+                            <i class="fas fa-building mr-1.5"></i>Cliente
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1" id="labelDestinatario">Membro da equipe</label>
+                    <select id="reuniaoDestinatario" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm">
+                        <option value="">Carregando...</option>
+                    </select>
+                    <p class="text-xs text-gray-400 mt-1" id="hintDestinatario"></p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Assunto</label>
+                    <input type="text" id="reuniaoTitulo" placeholder="Ex: Alinhamento do projeto" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Descrição (opcional)</label>
+                    <textarea id="reuniaoDescricao" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Data e hora de início</label>
+                        <input type="datetime-local" id="reuniaoInicio" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Duração</label>
+                        <select id="reuniaoDuracao" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm">
+                            <option value="15">15 minutos</option>
+                            <option value="30" selected>30 minutos</option>
+                            <option value="60">1 hora</option>
+                            <option value="90">1h30</option>
+                            <option value="120">2 horas</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="pt-2">
+                    <button type="submit" id="btnSubmitReuniao" class="w-full px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium text-sm">
+                        <i class="fas fa-video mr-2"></i>Agendar e Criar Google Meet
+                    </button>
+                    <p class="text-xs text-gray-400 mt-2 text-center">Sua conta Google precisa estar conectada (Configurações → Integrações).</p>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <script>
         $(document).ready(function() {
@@ -293,6 +358,131 @@ $activeMenu = 'meetings';
                 }
             });
         }
+
+        // ========== Agendar Reunião ==========
+        let meetingTargets = null; // cache: { team: [...], clients: [...] }
+        let tipoReuniaoAtual = 'team';
+
+        function showModalAgendarReuniao() {
+            document.getElementById('modalAgendarReuniao').classList.remove('hidden');
+            setTipoReuniao('team');
+            if (!meetingTargets) {
+                $.get('api_calendar.php?action=list_meeting_targets', function(res) {
+                    if (res.success) {
+                        meetingTargets = res;
+                        renderDestinatarios();
+                    } else {
+                        Swal.fire('Erro', res.message || 'Falha ao carregar lista', 'error');
+                    }
+                }).fail(function() {
+                    Swal.fire('Erro', 'Falha ao carregar membros/clientes', 'error');
+                });
+            } else {
+                renderDestinatarios();
+            }
+        }
+
+        function closeModalAgendarReuniao() {
+            document.getElementById('modalAgendarReuniao').classList.add('hidden');
+            document.getElementById('formAgendarReuniao').reset();
+        }
+
+        function setTipoReuniao(tipo) {
+            tipoReuniaoAtual = tipo;
+            const isTeam = tipo === 'team';
+            document.getElementById('btnTipoEquipe').className = 'px-3 py-2 rounded-lg border-2 text-sm font-medium ' + (isTeam ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600');
+            document.getElementById('btnTipoCliente').className = 'px-3 py-2 rounded-lg border-2 text-sm font-medium ' + (!isTeam ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600');
+            document.getElementById('labelDestinatario').textContent = isTeam ? 'Membro da equipe' : 'Cliente';
+            renderDestinatarios();
+        }
+
+        function renderDestinatarios() {
+            const select = document.getElementById('reuniaoDestinatario');
+            const hint = document.getElementById('hintDestinatario');
+            if (!meetingTargets) {
+                select.innerHTML = '<option value="">Carregando...</option>';
+                return;
+            }
+            const list = tipoReuniaoAtual === 'team' ? meetingTargets.team : meetingTargets.clients;
+            if (!list || list.length === 0) {
+                select.innerHTML = '<option value="">Nenhuma opção disponível</option>';
+                hint.textContent = tipoReuniaoAtual === 'client'
+                    ? 'Você não está alocado a nenhum cliente no momento.'
+                    : 'Nenhum outro membro da equipe ativo.';
+                return;
+            }
+            hint.textContent = '';
+            select.innerHTML = '<option value="">Selecione...</option>' + list.map((item) =>
+                `<option value="${item.id}">${escapeHtmlMeeting(item.name)}</option>`
+            ).join('');
+        }
+
+        function escapeHtmlMeeting(text) {
+            const div = document.createElement('div');
+            div.textContent = text || '';
+            return div.innerHTML;
+        }
+
+        function submitAgendarReuniao(event) {
+            event.preventDefault();
+            const destinatarioId = document.getElementById('reuniaoDestinatario').value;
+            if (!destinatarioId) {
+                Swal.fire('Atenção', 'Selecione com quem será a reunião.', 'warning');
+                return;
+            }
+            const inicio = document.getElementById('reuniaoInicio').value;
+            if (!inicio) {
+                Swal.fire('Atenção', 'Informe a data e hora de início.', 'warning');
+                return;
+            }
+            const duracaoMin = parseInt(document.getElementById('reuniaoDuracao').value, 10) || 30;
+            const startDate = new Date(inicio);
+            const endDate = new Date(startDate.getTime() + duracaoMin * 60000);
+
+            const payload = {
+                title: document.getElementById('reuniaoTitulo').value.trim() || 'Reunião',
+                description: document.getElementById('reuniaoDescricao').value.trim(),
+                start_time: startDate.toISOString(),
+                end_time: endDate.toISOString()
+            };
+            if (tipoReuniaoAtual === 'team') {
+                payload.attendee_user_id = Number(destinatarioId);
+            } else {
+                payload.client_id = Number(destinatarioId);
+            }
+
+            const btn = document.getElementById('btnSubmitReuniao');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Agendando...';
+
+            $.ajax({
+                url: 'api_calendar.php?action=schedule_meeting',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(payload),
+                success: function(res) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-video mr-2"></i>Agendar e Criar Google Meet';
+                    if (res.success) {
+                        closeModalAgendarReuniao();
+                        Swal.fire('Reunião agendada!', res.meet_link ? `Link: ${res.meet_link}` : res.message, 'success');
+                        loadMeetings();
+                    } else {
+                        Swal.fire('Não foi possível agendar', res.message || 'Erro desconhecido', 'error');
+                    }
+                },
+                error: function() {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-video mr-2"></i>Agendar e Criar Google Meet';
+                    Swal.fire('Erro', 'Falha inesperada ao agendar reunião', 'error');
+                }
+            });
+        }
+
+        window.showModalAgendarReuniao = showModalAgendarReuniao;
+        window.closeModalAgendarReuniao = closeModalAgendarReuniao;
+        window.setTipoReuniao = setTipoReuniao;
+        window.submitAgendarReuniao = submitAgendarReuniao;
     </script>
 </body>
 </html>

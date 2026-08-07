@@ -89,6 +89,20 @@ function userMustScopeChamadosToAllocated() {
 }
 
 /**
+ * Checagem genérica de restrição "ocultar item de submenu" — pros submenus
+ * que não precisam de uma função própria nomeada, só de uma chave de
+ * restrição dentro do módulo pai (ver checkboxes com ⚠ em usuarios.php).
+ * Administrador total nunca é afetado.
+ */
+function userMustHideSubmenuItem($restrictionKey) {
+    $access = getUserRestrictions();
+    if ($access['full_admin']) {
+        return false;
+    }
+    return in_array($restrictionKey, $access['permissions'], true);
+}
+
+/**
  * IDs dos projetos em que o usuário logado está alocado (project_members).
  * Usar só quando userMustScopeToAllocatedProjects() for true.
  */

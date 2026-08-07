@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 session_start();
 if (!isset($_SESSION['user_id'])) {
@@ -11,6 +12,10 @@ if (!userHasPermission('financeiro')) {
     header('Location: admin.php');
     exit;
 }
+if (userMustHideSubmenuItem('financeiro_ocultar_historico')) {
+    header('Location: admin.php?section=financeiro');
+    exit;
+}
 
 $pageTitle = 'Histórico de Cobranças';
 $activeMenu = 'financeiro-historico';
@@ -18,41 +23,46 @@ include __DIR__ . '/partials/admin_layout_start.php';
 ?>
 
 <!-- Header -->
-<header class="bg-white border-b border-gray-200 px-8 py-4">
-    <div class="flex items-center justify-between">
+<header class="bg-white border-b border-gray-200 px-4 md:px-8 py-3.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">Histórico de Cobranças Avulsas</h1>
-            <p class="text-sm text-gray-500 mt-1">Gerencie todas as cobranças pontuais</p>
+            <h1 class="text-lg md:text-2xl font-bold text-gray-900">Histórico de Cobranças Avulsas</h1>
+            <p class="text-xs md:text-sm text-gray-500">Gerencie todas as cobranças pontuais</p>
         </div>
-        <button onclick="window.location.href='financeiro_criar_cobranca.php'" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium">
-            <i class="fas fa-plus mr-2"></i>Nova Cobrança
+        <button onclick="window.location.href='financeiro_criar_cobranca.php'" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition text-xs font-semibold shrink-0 whitespace-nowrap self-start sm:self-auto flex items-center justify-center gap-1.5 shadow-sm">
+            <i class="fas fa-plus"></i>
+            <span>Nova Cobrança</span>
         </button>
     </div>
 </header>
 
 <!-- Menu de Navegação entre Seções -->
-<div class="bg-white border-b border-gray-200 px-8 py-3">
+<div class="bg-white border-b border-gray-200 px-4 md:px-8 py-2.5 overflow-x-auto whitespace-nowrap tabs-scrollable">
     <div class="flex items-center gap-2">
-        <a href="financeiro.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-chart-line mr-2"></i>Dashboard
+        <a href="financeiro.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-chart-line"></i>
+            <span>Dashboard</span>
         </a>
-        <a href="financeiro_criar_cobranca.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-plus-circle mr-2"></i>Nova Cobrança
+        <a href="financeiro_criar_cobranca.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-plus-circle"></i>
+            <span>Nova Cobrança</span>
         </a>
-        <a href="financeiro_historico_cobrancas.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-blue-600 text-white">
-            <i class="fas fa-history mr-2"></i>Histórico
+        <a href="financeiro_historico_cobrancas.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-semibold bg-blue-600 text-white shadow-sm shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-history"></i>
+            <span>Histórico</span>
         </a>
-        <a href="financeiro_notas_fiscais.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-file-invoice mr-2 text-purple-500"></i>Notas Fiscais
+        <a href="financeiro_notas_fiscais.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-file-invoice text-purple-500"></i>
+            <span>Notas Fiscais</span>
         </a>
     </div>
 </div>
 
 <!-- Conteúdo Principal -->
-<div class="p-8 space-y-6">
+<div class="p-4 md:p-8 space-y-6">
     
     <!-- Cards de Resumo -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
         <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-2">
                 <span class="text-sm font-medium text-gray-500">Total Gerado</span>

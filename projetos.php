@@ -2,6 +2,7 @@
 // projetos.php - Página independente de Gestão de Projetos
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 session_start();
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
@@ -9,8 +10,16 @@ if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || $_SESSION['role
     exit;
 }
 
-if (!userHasPermission('projetos')) {
+// Era 'projetos' — permissão que não existe em nenhum Tipo de Usuário (nem
+// aparece na tela de Usuários > Tipos de Usuário), então SEMPRE redirecionava
+// de volta pro dashboard pra qualquer usuário restrito. "Projetos" é o mesmo
+// módulo de "Clientes" (é um submenu dele no sidebar).
+if (!userHasPermission('clientes')) {
     header('Location: admin.php');
+    exit;
+}
+if (userMustHideSubmenuItem('clientes_ocultar_projetos_standalone')) {
+    header('Location: admin.php?section=clientes');
     exit;
 }
 

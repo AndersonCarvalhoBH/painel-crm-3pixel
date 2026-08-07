@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 session_start();
 if (!isset($_SESSION['user_id'])) {
@@ -11,6 +12,10 @@ if (!userHasPermission('emails')) {
     header('Location: admin.php');
     exit;
 }
+if (userMustHideSubmenuItem('emails_ocultar_fila_envio')) {
+    header('Location: admin.php?section=emails');
+    exit;
+}
 
 $pageTitle = 'Fila de E-mails - Central de E-mails';
 $activeMenu = 'emails-queue';
@@ -18,47 +23,53 @@ include __DIR__ . '/partials/admin_layout_start.php';
 ?>
 
 <!-- Header -->
-<header class="bg-white border-b border-gray-200 px-8 py-4">
-    <div class="flex items-center justify-between">
+<header class="bg-white border-b border-gray-200 px-4 md:px-8 py-3.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-bold text-gray-900">Fila de Disparo</h1>
-            <p class="text-sm text-gray-500 mt-1">Gerencie os e-mails que estão sendo enviados ou aguardando envio</p>
+            <h1 class="text-lg md:text-2xl font-bold text-gray-900">Fila de Disparo</h1>
+            <p class="text-xs md:text-sm text-gray-500">Gerencie os e-mails que estão sendo enviados ou aguardando envio</p>
         </div>
-        <div class="flex gap-2">
-            <button onclick="loadEmailQueueTable()" class="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm font-medium">
-                <i class="fas fa-sync-alt mr-1"></i>Atualizar
+        <div class="flex items-center gap-2 shrink-0">
+            <button onclick="loadEmailQueueTable()" class="px-3 py-1.5 bg-gray-100 text-gray-700 hover:bg-gray-200 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-1.5">
+                <i class="fas fa-sync-alt"></i>
+                <span>Atualizar</span>
             </button>
-            <!-- Futuro: Botão Limpar Fila -->
         </div>
     </div>
 </header>
 
 <!-- Navegação -->
-<div class="bg-white border-b border-gray-200 px-8 py-3">
-    <div class="flex items-center gap-2 overflow-x-auto">
-        <a href="emails.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-chart-pie mr-2"></i>Visão Geral
+<div class="bg-white border-b border-gray-200 px-4 md:px-8 py-2.5 overflow-x-auto whitespace-nowrap tabs-scrollable">
+    <div class="flex items-center gap-2">
+        <a href="emails.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-chart-pie"></i>
+            <span>Visão Geral</span>
         </a>
-        <a href="emails_queue.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-blue-600 text-white">
-            <i class="fas fa-list-ol mr-2"></i>Fila de Envio
+        <a href="emails_queue.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-semibold bg-blue-600 text-white shadow-sm shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-list-ol"></i>
+            <span>Fila de Envio</span>
         </a>
-        <a href="emails_notifications.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-bell mr-2"></i>Notificações
+        <a href="emails_notifications.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-bell"></i>
+            <span>Notificações</span>
         </a>
-        <a href="emails_templates.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-layer-group mr-2"></i>Templates
+        <a href="emails_templates.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-layer-group"></i>
+            <span>Templates</span>
         </a>
-        <a href="emails_automations.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-bolt mr-2"></i>Automações
+        <a href="emails_automations.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-bolt"></i>
+            <span>Automações</span>
         </a>
-        <a href="emails_settings.php" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-gray-700 hover:bg-gray-100 bg-gray-50">
-            <i class="fas fa-cog mr-2"></i>Configurações
+        <a href="emails_settings.php" class="px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium text-gray-700 hover:bg-gray-100 transition-all shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
+            <i class="fas fa-cog"></i>
+            <span>Configurações</span>
         </a>
     </div>
 </div>
 
 <!-- Conteúdo -->
-<div class="p-8">
+<div class="p-4 md:p-8">
     
     <!-- Filtros -->
     <div class="mb-6 flex gap-4">

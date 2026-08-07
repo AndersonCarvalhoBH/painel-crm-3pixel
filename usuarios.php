@@ -237,8 +237,14 @@ const userPermissionsList = [
     { key: 'clientes_ocultar_valores', label: '⚠ Ocultar valores financeiros (dentro de Clientes)' },
     { key: 'clientes_apenas_alocados', label: '⚠ Ver so clientes/projetos alocados (dentro de Clientes)' },
     { key: 'clientes_ocultar_briefing_documentos', label: '⚠ Ocultar Briefing Templates e Documentos (dentro de Clientes)' },
+    { key: 'clientes_ocultar_projetos_standalone', label: '⚠ Ocultar pagina "Projetos" avulsa (dentro de Clientes)' },
     // Restricao dentro do modulo Chamados (so faz sentido com 'Chamados' marcado acima).
-    { key: 'chamados_apenas_alocados', label: '⚠ Ver so chamados dos projetos alocados (dentro de Chamados)' }
+    { key: 'chamados_apenas_alocados', label: '⚠ Ver so chamados dos projetos alocados (dentro de Chamados)' },
+    // Restricoes dentro do modulo Financeiro (so fazem sentido com 'Financeiro' marcado acima).
+    { key: 'financeiro_ocultar_nova_cobranca', label: '⚠ Ocultar "Nova Cobranca" (dentro de Financeiro)' },
+    { key: 'financeiro_ocultar_historico', label: '⚠ Ocultar "Historico" (dentro de Financeiro)' },
+    // Restricao dentro do modulo E-mails (so faz sentido com 'E-mails' marcado acima).
+    { key: 'emails_ocultar_fila_envio', label: '⚠ Ocultar "Fila de Envio" (dentro de E-mail Mkt)' }
 ];
 
 function showUserTab(tab) {
