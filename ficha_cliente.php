@@ -26,6 +26,7 @@ if ($_SESSION['role'] !== 'admin') {
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 // Faltava esta checagem: qualquer admin (independente do Tipo de Usuário) conseguia
 // abrir a ficha de qualquer cliente, mesmo sem a permissão de módulo 'clientes'.
@@ -173,10 +174,22 @@ try {
     $stmt = $pdo->prepare("SELECT * FROM clients WHERE id = ?");
     $stmt->execute([$clientId]);
     $client = $stmt->fetch();
-    
+
     if (!$client) {
         header('Location: admin.php');
         exit;
+    }
+
+    // Restrição "Ver só clientes/projetos alocados": bloqueia acesso direto pela
+    // URL a um cliente em que o usuário não tem nenhum projeto alocado. A lista
+    // "Projetos do Cliente" em si é filtrada em api_projects.php?action=list.
+    $scopedToAllocated = userMustScopeToAllocatedProjects();
+    if ($scopedToAllocated) {
+        $allocatedClientIds = getAllocatedClientIds($pdo, $_SESSION['user_id']);
+        if (!in_array((int) $clientId, $allocatedClientIds, true)) {
+            header('Location: admin.php');
+            exit;
+        }
     }
 
     // Situação do cliente (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente)

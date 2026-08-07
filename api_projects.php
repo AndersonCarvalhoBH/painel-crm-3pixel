@@ -36,10 +36,20 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
+
 try {
     $pdo = Database::getInstance()->getConnection();
     $logger = new Logger($pdo);
-    
+
+    // Restrições de permissão (ver auditoria de permissões) — aplicadas nas actions
+    // que listam/retornam projeto(s), pra valer tanto na tela quanto pra chamada
+    // direta da API.
+    $scopedToAllocated = userMustScopeToAllocatedProjects();
+    $allocatedProjectIds = $scopedToAllocated ? getAllocatedProjectIds($pdo, $_SESSION['user_id']) : null;
+    $hideProjectValues = userMustHideClientValues();
+
     // BillingManager
     require_once __DIR__ . '/classes/BillingManager.php';
     $config_all = require __DIR__ . '/config/config.php';
@@ -200,14 +210,24 @@ try {
                 ";
             }
 
-            $sql = "SELECT " . implode(', ', $selectFields) . " 
-                    FROM projects p 
+            $sql = "SELECT " . implode(', ', $selectFields) . "
+                    FROM projects p
                     {$joins}
-                    WHERE p.client_id = ? AND p.deleted_at IS NULL
-                    ORDER BY p.created_at DESC";
+                    WHERE p.client_id = ? AND p.deleted_at IS NULL";
+            $sqlParams = [$clientId];
+            // Restrição "ver só alocados": só os projetos em que o usuário está em project_members.
+            if ($scopedToAllocated) {
+                if (empty($allocatedProjectIds)) {
+                    echo json_encode(['success' => true, 'projects' => [], 'total_value' => 0]);
+                    break;
+                }
+                $sql .= " AND p.id IN (" . implode(',', array_fill(0, count($allocatedProjectIds), '?')) . ")";
+                $sqlParams = array_merge($sqlParams, $allocatedProjectIds);
+            }
+            $sql .= " ORDER BY p.created_at DESC";
 
             $stmt = $pdo->prepare($sql);
-            $stmt->execute([$clientId]);
+            $stmt->execute($sqlParams);
             $rawProjects = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             $projects = [];
@@ -237,15 +257,24 @@ try {
                      if (is_string($item) && !mb_check_encoding($item, 'UTF-8')) $item = mb_convert_encoding($item, 'UTF-8', 'ISO-8859-1');
                 });
 
+                if ($hideProjectValues) {
+                    unset($row['monthly_value'], $row['plan_price'], $row['manual_amount'], $row['development_value']);
+                }
+
                 $projects[] = $row;
             }
 
-            if ($billingManager && $clientId) {
+            if ($billingManager && $clientId && !$scopedToAllocated) {
                 try {
                     $totalValue = $billingManager->calculateClientTotal($clientId);
                 } catch (Exception $e) {
                     // fall back to manual calc finished above
                 }
+            }
+            // Com escopo de alocacao, total_value fica sendo so a soma dos projetos
+            // visiveis (calculado no foreach acima) - nao o total real do cliente.
+            if ($hideProjectValues) {
+                $totalValue = null;
             }
 
             echo json_encode(['success' => true, 'projects' => $projects, 'total_value' => $totalValue]);
@@ -297,6 +326,12 @@ try {
 
             if (!$project) throw new Exception('Projeto nao encontrado');
 
+            // Restrição "ver só alocados": nega acesso a um projeto em que o usuário
+            // não está em project_members, mesmo sabendo o ID (chamada direta da API).
+            if ($scopedToAllocated && !in_array((int) $id, $allocatedProjectIds, true)) {
+                throw new Exception('Acesso negado');
+            }
+
              $mode = $project['billing_mode_db'] ?? 'PLAN';
              if (!$hasBilling && !empty($project['plan_id'])) $mode = 'PLAN';
              elseif (!$hasBilling) $mode = 'NONE';
@@ -313,6 +348,10 @@ try {
                  $members = $stmtM->fetchAll(PDO::FETCH_ASSOC);
              }
              $project['members'] = $members;
+
+            if ($hideProjectValues) {
+                unset($project['plan_price'], $project['manual_amount'], $project['development_value']);
+            }
 
             echo json_encode(['success' => true, 'project' => $project]);
             break;

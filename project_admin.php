@@ -9,6 +9,7 @@ if (!isset($_SESSION['user_id']) || (($_SESSION['role'] ?? '') !== 'admin')) {
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 require_once __DIR__ . '/config/whm.php';
 
 // Faltava esta checagem: qualquer admin conseguia abrir qualquer projeto de
@@ -126,6 +127,16 @@ try {
     }
 
     $clientId = (int)$project['client_id'];
+
+    // Restrição "ver só alocados": bloqueia acesso direto pela URL a um projeto
+    // em que o usuário não está em project_members.
+    if (userMustScopeToAllocatedProjects()) {
+        $allocatedProjectIds = getAllocatedProjectIds($pdo, $_SESSION['user_id']);
+        if (!in_array($projectId, $allocatedProjectIds, true)) {
+            header('Location: admin.php?section=clientes');
+            exit;
+        }
+    }
 
     // VISIBLE TABS INIT
     $visibleTabs = json_decode($project['visible_tabs'] ?? '[]', true);

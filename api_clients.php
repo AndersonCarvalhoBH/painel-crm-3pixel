@@ -9,6 +9,8 @@ if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
 }
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/permissions.php';
+require_once __DIR__ . '/helpers/permission_restrictions.php';
 
 try {
     $pdo = Database::getInstance()->getConnection();
@@ -17,6 +19,13 @@ try {
     echo json_encode(['success' => false, 'message' => 'Erro de conexão com o banco']);
     exit;
 }
+
+// Restrições de permissão (Tipos de Usuário > checkboxes "Ocultar valores" /
+// "Ver só alocados") — aplicadas aqui pra valer tanto na tela quanto pra quem
+// tentar chamar a API direto (ver CLAUDE.md / auditoria de permissões).
+$scopedToAllocated = userMustScopeToAllocatedProjects();
+$hideValues = userMustHideClientValues();
+$allocatedClientIds = $scopedToAllocated ? getAllocatedClientIds($pdo, $_SESSION['user_id']) : null;
 
 $action = $_GET['action'] ?? '';
 
@@ -29,16 +38,23 @@ switch ($action) {
         }
 
         try {
-            $stmt = $pdo->prepare("
-                SELECT id, name, email 
-                FROM clients 
-                WHERE name LIKE :q OR email LIKE :q OR cpf_cnpj LIKE :q
-                LIMIT 10
-            ");
+            if ($scopedToAllocated && empty($allocatedClientIds)) {
+                echo json_encode(['success' => true, 'data' => []]);
+                exit;
+            }
+
             $like = "%{$q}%";
-            $stmt->bindParam(':q', $like);
-            $stmt->execute();
-            
+            $params = [$like, $like, $like];
+            $sql = "SELECT id, name, email FROM clients WHERE (name LIKE ? OR email LIKE ? OR cpf_cnpj LIKE ?)";
+            if ($scopedToAllocated) {
+                $sql .= " AND id IN (" . implode(',', array_fill(0, count($allocatedClientIds), '?')) . ")";
+                $params = array_merge($params, $allocatedClientIds);
+            }
+            $sql .= " LIMIT 10";
+
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+
             $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
             echo json_encode(['success' => true, 'data' => $results]);
         } catch (Exception $e) {
@@ -51,16 +67,28 @@ switch ($action) {
         try {
             require_once __DIR__ . '/helpers/client_situacao_helper.php';
 
-            $stmt = $pdo->query("
-                SELECT id, name, email, cpf_cnpj, phone, status, origin, current_subscription_value, created_at
-                FROM clients
-                ORDER BY name ASC
-            ");
+            if ($scopedToAllocated && empty($allocatedClientIds)) {
+                echo json_encode(['success' => true, 'clients' => []]);
+                exit;
+            }
+
+            $sql = "SELECT id, name, email, cpf_cnpj, phone, status, origin, current_subscription_value, created_at FROM clients";
+            $params = [];
+            if ($scopedToAllocated) {
+                $sql .= " WHERE id IN (" . implode(',', array_fill(0, count($allocatedClientIds), '?')) . ")";
+                $params = $allocatedClientIds;
+            }
+            $sql .= " ORDER BY name ASC";
+
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
             $clients = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             // Situação (Assinatura Ativa/Cancelada, Avulso, Suspenso, Inadimplente) — combina
             // clients.status com o valor de assinatura ativo do cliente (soma dos projetos
-            // ativos, mantida por BillingManager::recalculateClientSubscription()).
+            // ativos, mantida por BillingManager::recalculateClientSubscription()). Calculada
+            // ANTES de mascarar o valor, pois a situação em si (ex: "Assinatura Ativa") não é
+            // um valor monetário e continua útil pra quem não pode ver o número.
             $billingHistory = fetchClientsWithBillingHistory($pdo);
             foreach ($clients as &$c) {
                 $situacao = resolveClientSituacao(
@@ -71,6 +99,10 @@ switch ($action) {
                 $c['situacao_key'] = $situacao['key'];
                 $c['situacao_label'] = $situacao['label'];
                 $c['situacao_color'] = $situacao['color'];
+
+                if ($hideValues) {
+                    unset($c['current_subscription_value']);
+                }
             }
             unset($c);
 
