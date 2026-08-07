@@ -226,7 +226,12 @@ const userPermissionsList = [
     { key: 'chamados', label: 'Chamados' },
     { key: 'relatorios', label: 'Relatorios' },
     { key: 'configuracoes', label: 'Configuracoes' },
-    { key: 'usuarios', label: 'Usuarios' }
+    { key: 'usuarios', label: 'Usuarios' },
+    // Restricoes dentro do modulo Clientes (so fazem sentido com 'Clientes' marcado
+    // acima; ao contrario dos demais, aqui MARCAR deixa o acesso mais restrito,
+    // nao mais liberado).
+    { key: 'clientes_ocultar_valores', label: '⚠ Ocultar valores financeiros (dentro de Clientes)' },
+    { key: 'clientes_apenas_alocados', label: '⚠ Ver so clientes/projetos alocados (dentro de Clientes)' }
 ];
 
 function showUserTab(tab) {
