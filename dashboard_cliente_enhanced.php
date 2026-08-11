@@ -650,29 +650,65 @@ try {
                     </div>
                 </div>
 
-                <!-- Tabela de Faturas -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-                    <div class="p-6 border-b border-slate-50 flex justify-between items-center">
-                        <h3 class="font-bold text-slate-700">Histórico de Transações</h3>
-                        <div class="text-xs font-bold text-slate-400 uppercase tracking-wider bg-slate-50 px-3 py-1 rounded-full border border-slate-100">Últimos 12 meses</div>
+                <!-- Sub-abas: Faturas / Notas Fiscais -->
+                <div class="flex gap-2 bg-slate-100 p-1.5 rounded-xl w-fit mb-8">
+                    <button onclick="switchFinanceTab('faturas')" id="fintab-faturas" class="px-5 py-2.5 rounded-lg text-sm font-bold shadow bg-white text-slate-800 transition-all flex items-center gap-2"><i class="fas fa-receipt"></i> Faturas</button>
+                    <button onclick="switchFinanceTab('notas')" id="fintab-notas" class="px-5 py-2.5 rounded-lg text-sm font-bold text-slate-500 hover:text-slate-700 transition-all flex items-center gap-2"><i class="fas fa-file-invoice"></i> Notas Fiscais</button>
+                </div>
+
+                <!-- Conteúdo: Faturas -->
+                <div id="fincontent-faturas">
+                    <!-- Tabela de Faturas -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                        <div class="p-6 border-b border-slate-50 flex justify-between items-center">
+                            <h3 class="font-bold text-slate-700">Histórico de Transações</h3>
+                            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider bg-slate-50 px-3 py-1 rounded-full border border-slate-100">Últimos 12 meses</div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse" id="table-invoices">
+                                <thead>
+                                    <tr class="bg-slate-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-100">
+                                        <th class="px-8 py-4">Referência</th>
+                                        <th class="px-8 py-4">Data</th>
+                                        <th class="px-8 py-4">Vencimento</th>
+                                        <th class="px-8 py-4">Valor</th>
+                                        <th class="px-8 py-4">Status</th>
+                                        <th class="px-8 py-4 text-right">Ação</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="invoices-list" class="divide-y divide-slate-50 text-slate-600 text-sm">
+                                    <!-- JS Populated -->
+                                    <tr><td colspan="6" class="px-8 py-10 text-center text-slate-400 italic">Carregando faturas...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse" id="table-invoices">
-                            <thead>
-                                <tr class="bg-slate-50 text-slate-400 text-xs font-bold uppercase tracking-wider border-b border-slate-100">
-                                    <th class="px-8 py-4">Referência</th>
-                                    <th class="px-8 py-4">Data</th>
-                                    <th class="px-8 py-4">Vencimento</th>
-                                    <th class="px-8 py-4">Valor</th>
-                                    <th class="px-8 py-4">Status</th>
-                                    <th class="px-8 py-4 text-right">Ação</th>
-                                </tr>
-                            </thead>
-                            <tbody id="invoices-list" class="divide-y divide-slate-50 text-slate-600 text-sm">
-                                <!-- JS Populated -->
-                                <tr><td colspan="6" class="px-8 py-10 text-center text-slate-400 italic">Carregando faturas...</td></tr>
-                            </tbody>
-                        </table>
+                </div>
+
+                <!-- Conteúdo: Notas Fiscais (atalho central, agrega todos os projetos) -->
+                <div id="fincontent-notas" class="hidden">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                        <div class="p-6 border-b border-slate-50 flex flex-col md:flex-row justify-between md:items-center gap-4">
+                            <div>
+                                <h3 class="font-bold text-slate-700">Notas Fiscais dos Projetos</h3>
+                                <p class="text-xs text-slate-400 mt-1" id="fin-notas-count-text">Carregando...</p>
+                            </div>
+                            <select id="fin-notas-filter-project" onchange="filterNotasFiscaisCliente()" class="text-xs border border-slate-200 bg-white rounded-lg px-3 py-2 text-slate-600 focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">Todos os projetos</option>
+                            </select>
+                        </div>
+                        <div class="p-6">
+                            <div id="fin-notas-loading" class="text-center py-8">
+                                <i class="fas fa-spinner fa-spin text-slate-300 text-2xl"></i>
+                            </div>
+                            <div id="fin-notas-empty" class="hidden text-center py-12">
+                                <div class="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-3">
+                                    <i class="fas fa-file-invoice text-2xl text-slate-300"></i>
+                                </div>
+                                <p class="text-slate-400 text-sm">Nenhuma nota fiscal encontrada.</p>
+                            </div>
+                            <div id="fin-notas-list" class="space-y-3"></div>
+                        </div>
                     </div>
                 </div>
             </div>   <!-- VIEW: TICKETS -->
@@ -3021,6 +3057,136 @@ try {
                 console.error(err);
                 container.innerHTML = `<tr><td colspan="6" class="px-8 py-10 text-center text-red-400">Erro ao carregar dados.</td></tr>`;
             }
+        }
+
+        // ========================================
+        // NOTAS FISCAIS - ATALHO CENTRAL (dentro de Financeiro)
+        // ========================================
+        let allClientInvoicesFiscais = [];
+
+        function switchFinanceTab(tab) {
+            ['faturas', 'notas'].forEach(t => {
+                const btn = document.getElementById('fintab-' + t);
+                const content = document.getElementById('fincontent-' + t);
+                if (!btn || !content) return;
+                if (t === tab) {
+                    btn.classList.add('bg-white', 'text-slate-800', 'shadow');
+                    btn.classList.remove('text-slate-500');
+                    content.classList.remove('hidden');
+                } else {
+                    btn.classList.remove('bg-white', 'text-slate-800', 'shadow');
+                    btn.classList.add('text-slate-500');
+                    content.classList.add('hidden');
+                }
+            });
+            if (tab === 'notas' && allClientInvoicesFiscais.length === 0) {
+                loadNotasFiscaisCliente();
+            }
+        }
+
+        async function loadNotasFiscaisCliente() {
+            const loadingEl = document.getElementById('fin-notas-loading');
+            const emptyEl = document.getElementById('fin-notas-empty');
+            const listEl = document.getElementById('fin-notas-list');
+            const countTxtEl = document.getElementById('fin-notas-count-text');
+            if (!listEl) return;
+
+            loadingEl.classList.remove('hidden');
+            emptyEl.classList.add('hidden');
+            listEl.innerHTML = '';
+
+            try {
+                const res = await fetch('api_project_invoices.php?action=list_mine');
+                const data = await res.json();
+                loadingEl.classList.add('hidden');
+
+                if (!data.success || !data.invoices || data.invoices.length === 0) {
+                    emptyEl.classList.remove('hidden');
+                    if (countTxtEl) countTxtEl.textContent = 'Nenhuma nota encontrada';
+                    return;
+                }
+
+                allClientInvoicesFiscais = data.invoices;
+                populateNotasFiscaisProjectFilter(data.invoices);
+                renderNotasFiscaisCliente(data.invoices);
+            } catch (e) {
+                console.error('Erro ao carregar notas fiscais', e);
+                loadingEl.classList.add('hidden');
+                listEl.innerHTML = `<div class="text-center py-8 text-red-400 text-sm">Erro ao carregar notas fiscais.</div>`;
+            }
+        }
+
+        function populateNotasFiscaisProjectFilter(invoices) {
+            const sel = document.getElementById('fin-notas-filter-project');
+            if (!sel) return;
+            const seen = new Set();
+            const opts = ['<option value="">Todos os projetos</option>'];
+            invoices.forEach(inv => {
+                if (seen.has(inv.project_id)) return;
+                seen.add(inv.project_id);
+                const name = inv.project_name || ('Projeto #' + inv.project_id);
+                opts.push(`<option value="${inv.project_id}">${escapeHtml(name)}</option>`);
+            });
+            sel.innerHTML = opts.join('');
+        }
+
+        function filterNotasFiscaisCliente() {
+            const projectId = document.getElementById('fin-notas-filter-project')?.value || '';
+            let filtered = allClientInvoicesFiscais;
+            if (projectId) {
+                filtered = filtered.filter(inv => String(inv.project_id) === String(projectId));
+            }
+            renderNotasFiscaisCliente(filtered);
+        }
+
+        function renderNotasFiscaisCliente(invoices) {
+            const listEl = document.getElementById('fin-notas-list');
+            const emptyEl = document.getElementById('fin-notas-empty');
+            const countTxtEl = document.getElementById('fin-notas-count-text');
+            if (!listEl) return;
+
+            if (countTxtEl) countTxtEl.textContent = `${invoices.length} nota(s) encontrada(s)`;
+
+            if (!invoices || invoices.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            listEl.innerHTML = invoices.map(inv => {
+                const hasIssueDate = inv.issue_date && inv.issue_date !== '0000-00-00';
+                const rawDate = hasIssueDate ? inv.issue_date : (inv.upload_date || '');
+                const dateParts = (rawDate || '').split('T')[0].split('-');
+                const dateFormatted = (dateParts[0] && dateParts[1] && dateParts[2])
+                    ? `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`
+                    : '--/--/----';
+                const amount = inv.amount ? 'R$ ' + parseFloat(inv.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '';
+                const projectName = inv.project_name || ('Projeto #' + inv.project_id);
+
+                return `
+                <div class="bg-white border border-slate-200 rounded-xl p-4 hover:border-blue-300 hover:shadow-md transition-all group">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-red-50 rounded-lg flex items-center justify-center text-red-600 group-hover:bg-red-100 transition">
+                            <i class="fas fa-file-pdf text-xl"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <h4 class="font-bold text-slate-800 text-sm truncate">${escapeHtml(inv.file_name || 'Nota Fiscal')}</h4>
+                            <div class="flex items-center gap-3 mt-1 flex-wrap">
+                                <span class="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full"><i class="far fa-folder mr-1"></i>${escapeHtml(projectName)}</span>
+                                ${inv.invoice_number ? `<span class="text-xs text-slate-500"><i class="fas fa-hashtag mr-1"></i>${inv.invoice_number}</span>` : ''}
+                                <span class="text-xs text-slate-400"><i class="far fa-calendar mr-1"></i>${dateFormatted}</span>
+                                ${amount ? `<span class="text-xs font-bold text-green-600">${amount}</span>` : ''}
+                            </div>
+                        </div>
+                        <a href="api_project_invoices.php?action=download&id=${inv.id}"
+                           class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold transition flex items-center gap-2 shadow-sm whitespace-nowrap">
+                            <i class="fas fa-download"></i> Baixar
+                        </a>
+                    </div>
+                    ${inv.notes ? `<p class="text-xs text-slate-500 mt-3 pl-16">${escapeHtml(inv.notes)}</p>` : ''}
+                </div>`;
+            }).join('');
         }
 
         function exportFinance(type) {

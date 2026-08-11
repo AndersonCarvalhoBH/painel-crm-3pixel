@@ -59,6 +59,33 @@ try {
             ]);
             break;
             
+        case 'list_mine':
+            // Cliente: lista todas as notas fiscais de todos os seus projetos (atalho no Financeiro)
+            if ($userRole !== 'client') {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'Acesso negado']);
+                exit;
+            }
+
+            $stmt = $pdo->prepare("
+                SELECT
+                    pi.*,
+                    p.name as project_name
+                FROM project_invoices pi
+                INNER JOIN projects p ON pi.project_id = p.id
+                INNER JOIN clients c ON p.client_id = c.id
+                WHERE c.user_id = ?
+                ORDER BY COALESCE(pi.issue_date, pi.upload_date) DESC
+            ");
+            $stmt->execute([$userId]);
+            $invoices = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            echo json_encode([
+                'success' => true,
+                'invoices' => $invoices
+            ]);
+            break;
+
         case 'list_all':
             if ($userRole !== 'admin') {
                 http_response_code(403);
